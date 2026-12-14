@@ -4,11 +4,6 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>BLE Console</title>
-    <meta name="description" content="Browser-based BLE GATT terminal — send ASCII/HEX commands, monitor notifications, and stream files to ESP32 and other BLE devices." />
-    <meta property="og:title" content="BLE Console — Embedded Knowledge" />
-    <meta property="og:description" content="Web Bluetooth GATT terminal for ESP32 and BLE devices. No install needed." />
-    <meta property="og:type" content="website" />
-    <meta name="theme-color" content="#0A0C10" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%2312151B'/%3E%3Ccircle cx='12' cy='12' r='2.1' fill='%235C7CFF'/%3E%3Cpath d='M8.3 8.3a5.2 5.2 0 0 1 7.4 0M5.6 5.6a9.2 9.2 0 0 1 12.8 0' stroke='%235C7CFF' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -63,7 +58,9 @@
         }
 
         *, *::before, *::after { box-sizing: border-box; }
+        [hidden] { display: none !important; }
         html, body { height: 100%; }
+        html { overflow: hidden; }
 
         body {
             margin: 0;
@@ -77,7 +74,7 @@
             overflow: hidden;
         }
 
-        button { font-family: inherit; }
+        button, select, input { font-family: inherit; }
 
         :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 
@@ -90,7 +87,7 @@
         }
 
         /* ---------- Shared inputs ---------- */
-        input[type="text"], select {
+        input[type="text"], input[type="number"] {
             font-family: var(--font-mono);
             color: var(--text);
             background: var(--surface);
@@ -98,9 +95,18 @@
             border-radius: var(--radius-sm);
             transition: border-color .15s ease, box-shadow .15s ease;
         }
-        input[type="text"]:hover, select:hover { border-color: var(--border-strong); }
-        input[type="text"]:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
-        input[type="text"]:disabled, select:disabled { opacity: .5; cursor: not-allowed; }
+        input[type="text"]:hover, input[type="number"]:hover { border-color: var(--border-strong); }
+        input[type="text"]:focus, input[type="number"]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+        input[type="text"]:disabled, input[type="number"]:disabled { opacity: .45; cursor: not-allowed; }
+
+        select {
+            height: 42px; padding: 0 var(--space-3);
+            font-family: var(--font-mono); font-size: 12.5px;
+            color: var(--text); background: var(--surface-raised);
+            border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+            cursor: pointer;
+        }
+        select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
 
         /* ---------- Buttons ---------- */
         .btn {
@@ -126,12 +132,10 @@
         .btn-ghost { background: transparent; border-color: transparent; color: var(--text-secondary); }
         .btn-ghost:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); }
 
+        .btn-sm { height: 30px; padding: 0 var(--space-3); font-size: 12px; font-weight: 600; }
+        .btn-sm svg { width: 14px; height: 14px; }
         .btn-block { width: 100%; }
         .btn-icon { width: 38px; padding: 0; }
-        .btn-sm { height: 26px; padding: 0 var(--space-2); font-size: 11.5px; }
-        .btn-sm.btn-icon { width: 26px; padding: 0; }
-        .btn-sm svg { width: 14px; height: 14px; }
-        .btn-ghost.is-active { background: var(--accent-tint); color: var(--accent-hover); }
 
         .btn.is-loading svg { display: none; }
         .btn-spinner {
@@ -146,11 +150,43 @@
         .app { height: 100vh; display: flex; flex-direction: column; }
         .app-body { flex: 1; display: flex; min-height: 0; }
 
+        /* Pin the desktop shell so nothing in it can scroll the document. */
+        @media (min-width: 961px) {
+            .app { position: fixed; inset: 0; height: auto; }
+        }
+
         .app-header {
             height: 56px; flex: none; display: flex; align-items: center; justify-content: space-between;
             padding: 0 var(--space-6); border-bottom: 1px solid var(--border); background: var(--surface);
         }
         .brand { display: flex; align-items: center; gap: var(--space-3); }
+        .header-left, .header-right { display: flex; align-items: center; gap: var(--space-3); flex: 1 1 0; min-width: 0; }
+        .header-right { justify-content: flex-end; gap: var(--space-2); }
+        .rail-toggle { width: 32px; height: 32px; padding: 0; flex: none; }
+        .rail-toggle svg { width: 18px; height: 18px; }
+        .rail-toggle[aria-expanded="false"] { color: var(--accent-hover); }
+
+        /* Collapsed rail: hide it entirely, surface connect in the header and saved commands as a quick bar. */
+        .app.is-rail-hidden .rail { display: none; }
+        .quick-link { display: none; height: 30px; }
+        .app.is-rail-hidden .quick-link { display: inline-flex; }
+
+        .quick-bar {
+            flex: none; display: none; align-items: center; gap: 6px;
+            padding: var(--space-2) var(--space-6); border-top: 1px solid var(--border); background: var(--surface);
+            overflow-x: auto; overscroll-behavior: contain; scrollbar-width: thin;
+        }
+        .app.is-rail-hidden .quick-bar.has-items { display: flex; }
+        .quick-bar-title { flex: none; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-tertiary); margin-right: 4px; }
+        .quick-chip {
+            flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 5px;
+            border: 1px solid var(--border-strong); border-radius: var(--radius-pill); background: var(--surface-raised);
+            color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+            transition: border-color .15s ease, color .15s ease, background-color .15s ease;
+        }
+        .quick-chip .saved-key { min-width: 18px; border-radius: var(--radius-pill); }
+        .quick-chip:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-hover); background: var(--accent-tint); }
+        .quick-chip:disabled { opacity: .4; cursor: not-allowed; }
         .brand-mark {
             width: 28px; height: 28px; border-radius: 8px; background: var(--surface-raised);
             border: 1px solid var(--border-strong); display: flex; align-items: center; justify-content: center;
@@ -195,85 +231,144 @@
 
         /* ---------- Rail ---------- */
         .rail {
-            width: 336px; flex: none; background: var(--surface); border-right: 1px solid var(--border);
-            padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-6); overflow-y: auto;
+            width: 348px; flex: none; background: var(--surface); border-right: 1px solid var(--border);
+            padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-6);
+            overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain;
         }
         .rail-section { display: flex; flex-direction: column; gap: var(--space-4); }
         .rail-section + .rail-section { padding-top: var(--space-6); border-top: 1px solid var(--border); }
+        .rail-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
         .rail-title { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-tertiary); }
-        .rail-title-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-        .rail-title-tools { display: flex; align-items: center; gap: 2px; }
+        .rail-subtitle { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-tertiary); opacity: .85; }
 
-        .field { display: flex; flex-direction: column; gap: var(--space-2); }
-        .field label, .field .field-label { font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--text-tertiary); }
-        .field input[type="text"] { height: 38px; padding: 0 var(--space-3); font-size: 12.5px; width: 100%; }
-        .field-hint { font-size: 11px; color: var(--text-tertiary); }
+        .field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+        .field label { font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--text-tertiary); }
+        .field input { height: 38px; padding: 0 var(--space-3); font-size: 12.5px; width: 100%; }
+
+        .field-pair { display: flex; gap: var(--space-2); }
+        .field-pair .field { flex: 1; }
+
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2) var(--space-3); }
 
         .btn-row { display: flex; flex-direction: column; gap: var(--space-2); }
 
-        /* ---------- Quick commands ---------- */
-        .qc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
-        .qc-btn {
-            position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-            min-width: 0; padding: 8px 10px; text-align: left;
-            border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
-            background: var(--surface-raised); color: var(--text); cursor: pointer;
-            transition: background-color .15s ease, border-color .15s ease, opacity .15s ease;
+        /* ---------- Switch ---------- */
+        .switch { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; user-select: none; }
+        .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+        .switch-track {
+            width: 34px; height: 19px; border-radius: var(--radius-pill); flex: none;
+            background: var(--surface-hover); border: 1px solid var(--border-strong);
+            position: relative; transition: background-color .15s ease, border-color .15s ease;
         }
-        .qc-btn:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--accent); }
-        .qc-btn:disabled { opacity: .4; cursor: not-allowed; }
-        .qc-btn.is-sent { background: var(--accent-tint); border-color: var(--accent); }
-        .qc-label {
-            max-width: calc(100% - 18px); font-size: 12.5px; font-weight: 600;
-            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        .switch-track::after {
+            content: ''; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
+            background: var(--text-tertiary); transition: transform .15s ease, background-color .15s ease;
         }
-        .qc-payload {
-            max-width: 100%; font-family: var(--font-mono); font-size: 10.5px; color: var(--text-tertiary);
-            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        .switch input:checked + .switch-track { background: var(--accent); border-color: var(--accent); }
+        .switch input:checked + .switch-track::after { transform: translateX(15px); background: #fff; }
+        .switch input:focus-visible + .switch-track { box-shadow: 0 0 0 3px var(--accent-tint); }
+        .switch input:disabled + .switch-track { opacity: .45; }
+        .switch-text { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-tertiary); }
+        .switch input:checked ~ .switch-text { color: var(--accent-hover); }
+
+        .switch-row {
+            display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+            padding: var(--space-2) var(--space-3);
+            background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm);
         }
-        .qc-key {
-            position: absolute; top: 7px; right: 8px; font-family: var(--font-mono);
-            font-size: 9.5px; font-weight: 600; color: var(--text-tertiary);
+        .switch-row .hint { font-size: 11px; color: var(--text-tertiary); line-height: 1.35; }
+
+        .frame-preview, .note {
+            font-family: var(--font-mono); font-size: 11.5px; line-height: 1.6;
+            color: var(--text-secondary); background: var(--bg);
+            border: 1px solid var(--border); border-radius: var(--radius-sm);
+            padding: var(--space-2) var(--space-3); word-break: break-all;
         }
-        .qc-fmt {
-            display: inline-block; margin-right: 4px; padding: 0 3px; border-radius: 3px;
-            background: var(--warning-tint); color: var(--warning); font-size: 9px; font-weight: 700;
-        }
-        .qc-grid.is-editing .qc-btn { border-style: dashed; }
-        .qc-grid.is-editing .qc-btn:hover { border-color: var(--warning); }
-        .qc-empty {
-            grid-column: 1 / -1; padding: var(--space-4); text-align: center; font-size: 12px;
-            color: var(--text-tertiary); border: 1px dashed var(--border-strong); border-radius: var(--radius-sm);
-        }
+        .frame-preview em { color: var(--text-tertiary); font-style: normal; }
+        .frame-preview b { color: var(--accent-hover); font-weight: 600; }
+
+        /* Two lines are always reserved so picking a file never reflows the rail. */
+        .note { min-height: 54px; word-break: normal; }
+        .note b { color: var(--text); font-weight: 600; }
 
         .dropzone {
             display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2);
-            padding: var(--space-6) var(--space-4); border: 1px dashed var(--border-strong); border-radius: var(--radius-md);
+            min-height: 116px; padding: var(--space-5) var(--space-4);
+            border: 1px dashed var(--border-strong); border-radius: var(--radius-md);
             background: var(--surface); cursor: pointer; text-align: center;
             transition: border-color .15s ease, background-color .15s ease;
         }
         .dropzone:hover, .dropzone.is-dragover { border-color: var(--accent); background: var(--accent-tint); }
         .dropzone:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-        .dropzone svg { color: var(--text-tertiary); width: 22px; height: 22px; }
-        .dropzone .file-name { font-size: 12.5px; font-weight: 600; color: var(--text); }
+        .dropzone svg { color: var(--text-tertiary); width: 22px; height: 22px; flex: none; }
+        .dropzone .file-name {
+            font-size: 12.5px; font-weight: 600; color: var(--text);
+            max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
         .dropzone .file-meta { font-size: 11px; color: var(--text-tertiary); font-family: var(--font-mono); font-variant-numeric: tabular-nums; min-height: 14px; }
         .file-input-hidden {
             position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
             overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
         }
 
-        .transfer-progress { display: flex; flex-direction: column; gap: var(--space-2); }
-        .progress-track { height: 4px; border-radius: var(--radius-pill); background: var(--border); overflow: hidden; }
-        .progress-bar { height: 100%; width: 0%; background: var(--accent); border-radius: inherit; transition: width .25s ease; }
-        .progress-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+        /* ---------- Saved commands ---------- */
+        .saved-count { color: var(--text-tertiary); font-weight: 600; letter-spacing: 0; opacity: .8; }
+        .rail-head-tools { display: flex; gap: 2px; }
+        .saved-form { display: flex; flex-direction: column; gap: var(--space-2); }
+        .saved-form input[type="text"] { height: 34px; padding: 0 var(--space-3); font-size: 12.5px; width: 100%; }
+        .saved-form-row { display: flex; gap: var(--space-2); }
+        .saved-form-row .btn { flex: 1; }
+        .saved-list {
+            display: flex; flex-direction: column; gap: 4px;
+            max-height: 280px; overflow-y: auto; overscroll-behavior: contain;
+        }
+        .saved-list::-webkit-scrollbar { width: 6px; }
+        .saved-list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+        .saved-item {
+            display: flex; align-items: center; gap: var(--space-2);
+            padding: 5px 4px 5px 10px; background: var(--bg);
+            border: 1px solid var(--border); border-radius: var(--radius-sm);
+            cursor: pointer; transition: border-color .15s ease, background-color .15s ease;
+        }
+        .saved-item:hover { border-color: var(--border-strong); }
+        .saved-item.is-editing { border-color: var(--accent); background: var(--accent-tint); }
+        .saved-key {
+            flex: none; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 4px;
+            font-family: var(--font-mono); font-size: 10px; font-weight: 600; line-height: 18px; text-align: center;
+            color: var(--text-tertiary); background: var(--surface-hover);
+        }
+        .saved-body { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+        .saved-label { font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .saved-label.is-mono { font-family: var(--font-mono); font-weight: 500; font-size: 11.5px; }
+        .saved-cmd { font-family: var(--font-mono); font-size: 11px; color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .saved-actions { display: flex; gap: 1px; flex: none; opacity: .55; transition: opacity .15s ease; }
+        .saved-item:hover .saved-actions, .saved-item:focus-within .saved-actions { opacity: 1; }
+        .saved-empty { font-size: 12px; color: var(--text-tertiary); line-height: 1.5; }
+
+        .icon-btn {
+            width: 26px; height: 26px; flex: none; display: inline-flex; align-items: center; justify-content: center;
+            border: none; background: transparent; color: var(--text-secondary); border-radius: 4px; cursor: pointer;
+            transition: background-color .15s ease, color .15s ease;
+        }
+        .icon-btn svg { width: 14px; height: 14px; }
+        .icon-btn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); }
+        .icon-btn--send:hover:not(:disabled) { color: var(--accent-hover); }
+        .icon-btn--danger:hover:not(:disabled) { color: var(--danger); }
+        .icon-btn:disabled { opacity: .3; cursor: not-allowed; }
+
+        .toast-action {
+            flex: none; background: none; border: none; padding: 0; cursor: pointer;
+            font-size: 12px; font-weight: 700; color: var(--accent-hover);
+        }
+        .toast-action:hover { text-decoration: underline; }
 
         .rail::-webkit-scrollbar { width: 8px; }
         .rail::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
         .rail::-webkit-scrollbar-track { background: transparent; }
 
         /* ---------- Workspace ---------- */
-        .workspace { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-        .console-panel { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+        .workspace { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+        .console-panel { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
 
         .console-header {
             display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;
@@ -285,7 +380,7 @@
 
         .search-field { position: relative; }
         .search-field svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-tertiary); width: 14px; height: 14px; }
-        .search-field input[type="text"] { height: 32px; padding: 0 var(--space-2) 0 30px; font-size: 12.5px; width: 180px; }
+        .search-field input[type="text"] { height: 32px; padding: 0 var(--space-2) 0 30px; font-size: 12.5px; width: 170px; }
 
         .segmented { display: flex; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; flex: none; }
         .segmented-btn {
@@ -298,12 +393,19 @@
         .segmented-btn:hover:not(.is-active) { background: var(--surface-hover); }
 
         .console-scroll {
-            flex: 1; overflow-y: auto; padding: var(--space-4) var(--space-6);
+            flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain;
+            padding: var(--space-4) var(--space-6);
             font-family: var(--font-mono); font-size: 12.5px; line-height: 1.75;
         }
         .console-scroll::-webkit-scrollbar { width: 8px; }
         .console-scroll::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
         .console-scroll::-webkit-scrollbar-track { background: transparent; }
+
+        .jump-latest {
+            position: absolute; left: 50%; bottom: var(--space-4); transform: translateX(-50%);
+            display: none; box-shadow: var(--shadow-md); z-index: 5;
+        }
+        .jump-latest.is-shown { display: inline-flex; }
 
         .log-row { display: flex; align-items: baseline; gap: var(--space-3); padding: 3px 0; animation: fadeIn .25s ease-out; }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
@@ -315,8 +417,10 @@
         .log-badge--in { background: rgba(96, 165, 250, .14); color: #7CB0FF; }
         .log-badge--out { background: var(--success-tint); color: #4FCB8B; }
         .log-badge--sys { background: var(--surface-hover); color: var(--text-tertiary); }
+        .log-badge--err { background: var(--danger-tint); color: #FF7A80; }
         .log-text { color: var(--text); min-width: 0; word-break: break-word; white-space: pre-wrap; }
         .log-row[data-type="sys"] .log-text { color: var(--text-secondary); }
+        .log-row[data-level="error"] .log-text { color: #FF8A8F; }
 
         .empty-state {
             display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2);
@@ -326,34 +430,64 @@
         .empty-state strong { display: block; color: var(--text-secondary); font-family: var(--font-ui); font-size: 13px; font-weight: 600; }
         .empty-state p { margin: 0; font-family: var(--font-ui); font-size: 12.5px; max-width: 280px; }
 
+        /* ---------- Transfer bar (fixed height — never reflows) ---------- */
+        .xfer-bar {
+            flex: none; height: 44px; display: flex; align-items: center; gap: var(--space-3);
+            padding: 0 var(--space-6); border-top: 1px solid var(--border);
+            background: var(--surface); font-size: 11.5px; color: var(--text-tertiary);
+            overflow: hidden;
+        }
+        .xfer-name {
+            flex: none; max-width: 180px; font-weight: 600; color: var(--text-tertiary);
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .xfer-track { flex: 1 1 120px; min-width: 48px; height: 4px; border-radius: var(--radius-pill); background: var(--border); overflow: hidden; }
+        .xfer-fill { height: 100%; width: 0%; background: var(--border-strong); border-radius: inherit; transition: width .25s ease, background-color .2s ease; }
+        .xfer-pct {
+            flex: none; min-width: 38px; text-align: right;
+            font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+        }
+        .xfer-detail {
+            flex: 0 1 auto; min-width: 0; font-family: var(--font-mono);
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .xfer-sep { flex: none; color: var(--border-strong); }
+
+        .xfer-bar[data-state="active"] .xfer-name { color: var(--text); }
+        .xfer-bar[data-state="active"] .xfer-fill { background: var(--accent); }
+        .xfer-bar[data-state="done"] .xfer-name { color: var(--success); }
+        .xfer-bar[data-state="done"] .xfer-fill { background: var(--success); }
+        .xfer-bar[data-state="error"] .xfer-name { color: var(--danger); }
+        .xfer-bar[data-state="error"] .xfer-fill { background: var(--danger); }
+
         .composer {
-            display: flex; gap: var(--space-3); align-items: center;
+            flex: none; display: flex; gap: var(--space-3); align-items: center;
             padding: var(--space-4) var(--space-6); border-top: 1px solid var(--border); background: var(--surface);
         }
         .composer input[type="text"] { flex: 1; min-width: 0; height: 42px; padding: 0 var(--space-4); background: var(--bg); font-size: 13px; }
-        .composer select { height: 42px; padding: 0 var(--space-2); font-size: 12px; background: var(--bg); cursor: pointer; }
         .composer .btn { height: 42px; }
+        .composer select { flex: none; }
+        .composer .btn-icon { width: 42px; }
 
-        /* ---------- Dialog ---------- */
-        dialog {
-            width: min(420px, calc(100vw - 32px)); padding: 0;
-            background: var(--surface-raised); color: var(--text);
-            border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-md);
+        /* Wrap toggle in the composer — only while the side panel is hidden */
+        .wrap-quick {
+            display: none; flex: none; height: 42px; padding: 0 var(--space-3);
+            border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-raised);
+            position: relative;
         }
-        dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
-        .dlg-head { padding: var(--space-5) var(--space-6) 0; }
-        .dlg-head h3 { margin: 0; font-size: 15px; font-weight: 700; }
-        .dlg-body { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5) var(--space-6); }
-        .dlg-body input[type="text"] { background: var(--bg); }
-        .dlg-error { min-height: 16px; font-size: 11.5px; color: var(--danger); }
-        .dlg-foot {
-            display: flex; align-items: center; gap: var(--space-2);
-            padding: var(--space-4) var(--space-6); border-top: 1px solid var(--border);
+        .app.is-rail-hidden .wrap-quick { display: inline-flex; }
+        .wrap-quick-preview {
+            font-family: var(--font-mono); font-size: 11.5px; color: var(--text-tertiary);
+            max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
-        .dlg-foot .spacer { flex: 1; }
+        .wrap-quick input:checked ~ .wrap-quick-preview { color: var(--text-secondary); }
+        .wrap-quick:has(input:checked) { border-color: rgba(51, 88, 232, 0.55); }
+
+        /* Transfer bar only exists on screen while an upload runs (and briefly after it ends) */
+        .xfer-bar[data-state="idle"] { display: none; }
 
         /* ---------- Toasts ---------- */
-        .toast-host { position: fixed; top: 16px; right: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 50; max-width: 320px; }
+        .toast-host { position: fixed; top: 68px; right: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 50; max-width: 320px; }
         .toast {
             display: flex; align-items: flex-start; gap: 10px;
             background: var(--surface-raised); border: 1px solid var(--border-strong); border-left: 3px solid var(--text-tertiary);
@@ -373,7 +507,7 @@
 
         /* ---------- Responsive ---------- */
         @media (max-width: 960px) {
-            body { overflow: auto; }
+            html, body { overflow: auto; }
             .app { height: auto; min-height: 100vh; }
             .app-body { flex-direction: column; }
             .rail {
@@ -391,12 +525,14 @@
             .user-chip { display: none; }
             .rail { flex-direction: column; padding: var(--space-4); }
             .console-header { padding: var(--space-4); row-gap: var(--space-2); }
-            .console-tools { width: 100%; }
-            .search-field { flex: 1; }
+            .console-tools { width: 100%; flex-wrap: wrap; }
+            .search-field { flex: 1 1 140px; }
             .search-field input[type="text"] { width: 100%; }
             .console-scroll { padding: var(--space-3) var(--space-4); }
+            .xfer-bar { padding: 0 var(--space-4); }
+            .xfer-bar .xfer-sep, .xfer-bar #xferStat { display: none; }
             .composer { padding: var(--space-3) var(--space-4); flex-wrap: wrap; }
-            .composer input[type="text"] { flex-basis: 100%; }
+            .composer input[type="text"] { flex: 1 1 100%; order: -1; }
         }
     </style>
 </head>
@@ -404,6 +540,10 @@
 
     <div class="app">
         <header class="app-header">
+            <div class="header-left">
+            <button type="button" id="btnRailToggle" class="btn btn-ghost rail-toggle" aria-controls="rail" aria-expanded="true" title="Hide side panel (Ctrl+B)" aria-label="Hide side panel">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M5.5 8h1.5M5.5 11h1.5"/></svg>
+            </button>
             <div class="brand">
                 <span class="brand-mark" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -417,6 +557,7 @@
                     <span class="brand-sub">GATT Terminal</span>
                 </div>
             </div>
+            </div>
             <span class="user-chip">
                 <span class="chip-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -427,14 +568,25 @@
                 <span class="user-avatar" aria-hidden="true">E-K</span>
                 <span class="header-name">EMBEDDED KNOWLEDGE</span>
             </span>
-            <span class="status-pill">
-                <span class="dot dot--offline" id="dot" aria-hidden="true"></span>
-                <span id="statusLabel" class="status-label--offline">OFFLINE</span>
-            </span>
+            <div class="header-right">
+                <button type="button" id="btnQuickForget" class="btn btn-sm btn-ghost quick-link" title="Forget this device — the next Connect opens the device picker" hidden>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M7 7l1 13a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2l1-13"/></svg>
+                    <span>Forget</span>
+                </button>
+                <button type="button" id="btnQuickLink" class="btn btn-sm btn-primary quick-link">
+                    <span class="btn-spinner" aria-hidden="true"></span>
+                    <svg class="ql-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11.5 4.5"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07L12.5 19.5"/></svg>
+                    <span id="btnQuickLinkLabel">Connect</span>
+                </button>
+                <span class="status-pill">
+                    <span class="dot dot--offline" id="dot" aria-hidden="true"></span>
+                    <span id="statusLabel" class="status-label--offline">OFFLINE</span>
+                </span>
+            </div>
         </header>
 
         <div class="app-body">
-            <aside class="rail">
+            <aside class="rail" id="rail">
                 <section class="rail-section">
                     <h2 class="rail-title">Connection</h2>
 
@@ -451,38 +603,74 @@
                         <button id="btnConnect" class="btn btn-primary btn-block">
                             <span class="btn-spinner" aria-hidden="true"></span>
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11.5 4.5"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07L12.5 19.5"/></svg>
-                            <span id="btnConnectLabel">Establish Link</span>
+                            <span id="btnConnectLabel">Establish link</span>
                         </button>
                         <button id="btnDisconnect" class="btn btn-block" disabled>
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><path d="M12 2v10"/></svg>
                             Terminate
                         </button>
+                        <button id="btnForget" class="btn btn-ghost btn-block btn-sm" hidden>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M7 7l1 13a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2l1-13"/></svg>
+                            <span id="btnForgetLabel">Forget device</span>
+                        </button>
                     </div>
                 </section>
 
                 <section class="rail-section">
-                    <div class="rail-title-row">
-                        <h2 class="rail-title">Quick Commands</h2>
-                        <div class="rail-title-tools">
-                            <button id="btnQcImport" class="btn btn-ghost btn-sm btn-icon" title="Import commands (JSON)" aria-label="Import commands">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M12 16l-4-4M12 16l4-4"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
-                            </button>
-                            <button id="btnQcExport" class="btn btn-ghost btn-sm btn-icon" title="Export commands (JSON)" aria-label="Export commands">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M12 4l-4 4M12 4l4 4"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
-                            </button>
-                            <button id="btnQcEdit" class="btn btn-ghost btn-sm" aria-pressed="false">Edit</button>
-                            <button id="btnQcAdd" class="btn btn-ghost btn-sm btn-icon" title="Add command" aria-label="Add command">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                            </button>
-                            <input type="file" id="qcImportIn" class="file-input-hidden" accept="application/json,.json" />
+                    <div class="rail-head">
+                        <h2 class="rail-title">Command framing</h2>
+                        <label class="switch" title="Wrap every command in the header and footer">
+                            <input type="checkbox" id="frameEnable" />
+                            <span class="switch-track" aria-hidden="true"></span>
+                            <span class="switch-text">Wrap</span>
+                        </label>
+                    </div>
+
+                    <div class="field-pair">
+                        <div class="field">
+                            <label for="frameHeader">Header</label>
+                            <input type="text" id="frameHeader" value="$MSG," />
+                        </div>
+                        <div class="field">
+                            <label for="frameFooter">Footer</label>
+                            <input type="text" id="frameFooter" value="&amp;&amp;" />
                         </div>
                     </div>
-                    <div class="qc-grid" id="qcGrid"></div>
-                    <span class="field-hint" id="qcHint">Alt + 1…9 sends the first nine commands.</span>
+
+                    <div class="frame-preview" id="framePreview" aria-live="polite"></div>
                 </section>
 
                 <section class="rail-section">
-                    <h2 class="rail-title">File Transfer</h2>
+                    <div class="rail-head">
+                        <h2 class="rail-title">Saved commands <span class="saved-count" id="savedCount"></span></h2>
+                        <div class="rail-head-tools">
+                            <button type="button" class="icon-btn" id="btnSavedDefaults" title="Restore default commands" aria-label="Restore default commands">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+                            </button>
+                            <button type="button" class="icon-btn" id="btnSavedImport" title="Import commands from a .json file" aria-label="Import saved commands">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M12 16l-4-4M12 16l4-4"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+                            </button>
+                            <button type="button" class="icon-btn" id="btnSavedExport" title="Export commands to a .json file" aria-label="Export saved commands">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M12 4l-4 4M12 4l4 4"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="saved-form">
+                        <input type="text" id="savedLabel" placeholder="Label (optional), e.g. Read version" maxlength="60" autocomplete="off" spellcheck="false" aria-label="Saved command label" />
+                        <input type="text" id="savedCmd" placeholder="Command, e.g. GET,VER" autocomplete="off" spellcheck="false" aria-label="Saved command text" />
+                        <div class="saved-form-row">
+                            <button type="button" class="btn btn-sm" id="btnSavedSave">Save command</button>
+                            <button type="button" class="btn btn-sm btn-ghost" id="btnSavedCancel" hidden>Cancel</button>
+                        </div>
+                    </div>
+
+                    <div class="saved-list" id="savedList"></div>
+                    <input type="file" id="savedImportFile" accept="application/json,.json" class="file-input-hidden" tabindex="-1" aria-hidden="true" />
+                </section>
+
+                <section class="rail-section">
+                    <h2 class="rail-title">File transfer</h2>
 
                     <label class="dropzone" id="dropzone" for="fileIn">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M14 3v5h5"/></svg>
@@ -491,34 +679,48 @@
                         <input type="file" id="fileIn" class="file-input-hidden" />
                     </label>
 
-                    <div class="field">
-                        <label for="chunkSz">Chunk size (bytes)</label>
-                        <input type="text" id="chunkSz" value="20" inputmode="numeric" autocomplete="off" />
-                        <span class="field-hint">20 always works. Use MTU − 3 (e.g. 244) if your device negotiates a larger MTU.</span>
+                    <h3 class="rail-subtitle">Transfer settings</h3>
+
+                    <div class="grid-2">
+                        <div class="field">
+                            <label for="cfgChunk">Data chunk (B)</label>
+                            <input type="number" id="cfgChunk" min="20" max="508" step="1" value="500" />
+                        </div>
+                        <div class="field">
+                            <label for="cfgHeaderChunk">Header chunk (B)</label>
+                            <input type="number" id="cfgHeaderChunk" min="20" max="508" step="1" value="200" />
+                        </div>
+                        <div class="field">
+                            <label for="cfgDelay">Inter-chunk delay (ms)</label>
+                            <input type="number" id="cfgDelay" min="0" max="2000" step="1" value="0" />
+                        </div>
+                        <div class="field">
+                            <label for="cfgAckTimeout">ACK timeout (ms)</label>
+                            <input type="number" id="cfgAckTimeout" min="500" max="60000" step="100" value="10000" />
+                        </div>
                     </div>
 
-                    <div class="btn-row" style="flex-direction: row; gap: 8px;">
-                        <button id="btnUpload" class="btn" style="flex:1" disabled>
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M12 4l-4 4M12 4l4 4"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
-                            Upload
-                        </button>
-                        <button id="btnAbort" class="btn btn-danger-outline" disabled>
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
-                            Abort
-                        </button>
+                    <div class="switch-row">
+                        <span class="hint">Wait for <b>OK</b> after every chunk</span>
+                        <label class="switch" title="Flow control: hold the next packet until the device acknowledges">
+                            <input type="checkbox" id="cfgPerChunkAck" checked />
+                            <span class="switch-track" aria-hidden="true"></span>
+                        </label>
                     </div>
 
-                    <div class="transfer-progress">
-                        <div class="progress-track"><div class="progress-bar" id="pBar"></div></div>
-                        <div class="progress-meta"><span>Progress</span><span id="pText">0%</span></div>
-                    </div>
+                    <div class="note" id="wireNote"></div>
+
+                    <button id="btnUpload" class="btn btn-block" disabled>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M12 4l-4 4M12 4l4 4"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+                        Upload
+                    </button>
                 </section>
             </aside>
 
             <main class="workspace">
                 <div class="console-panel">
                     <div class="console-header">
-                        <h2>Session Log</h2>
+                        <h2>Session log</h2>
                         <span class="entry-count" id="entryCount">0 entries</span>
                         <div class="console-tools">
                             <div class="search-field">
@@ -530,6 +732,10 @@
                                 <button type="button" class="segmented-btn" data-type="in" aria-pressed="false">In</button>
                                 <button type="button" class="segmented-btn" data-type="out" aria-pressed="false">Out</button>
                                 <button type="button" class="segmented-btn" data-type="sys" aria-pressed="false">Sys</button>
+                            </div>
+                            <div class="segmented" id="viewMode" role="group" aria-label="Payload display format">
+                                <button type="button" class="segmented-btn is-active" data-view="ascii" aria-pressed="true">Text</button>
+                                <button type="button" class="segmented-btn" data-view="hex" aria-pressed="false">Hex</button>
                             </div>
                             <button id="btnExport" class="btn btn-ghost btn-icon" title="Export log" aria-label="Export log" disabled>
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M12 16l-4-4M12 16l4-4"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
@@ -547,15 +753,44 @@
                             <p>Establish a link to start monitoring GATT traffic.</p>
                         </div>
                     </div>
+
+                    <button id="btnJump" class="btn btn-sm jump-latest">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M12 19l-6-6M12 19l6-6"/></svg>
+                        Jump to latest
+                    </button>
                 </div>
 
+                <div class="xfer-bar" id="xferBar" data-state="idle" aria-live="polite">
+                    <span class="xfer-name" id="xferName">No transfer</span>
+                    <div class="xfer-track"><div class="xfer-fill" id="pBar"></div></div>
+                    <span class="xfer-pct" id="pText">0%</span>
+                    <span class="xfer-detail" id="pStage">Idle</span>
+                    <span class="xfer-sep" aria-hidden="true">·</span>
+                    <span class="xfer-detail" id="xferStat">Speed: — · ETA: —</span>
+                    <button id="btnAbort" class="btn btn-sm btn-danger-outline" disabled>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+                        Abort
+                    </button>
+                </div>
+
+                <div class="quick-bar" id="quickBar" role="toolbar" aria-label="Saved commands"></div>
+
                 <div class="composer">
-                    <input type="text" id="cmdInput" placeholder="Command sequence…" aria-label="Command sequence" disabled />
-                    <select id="eolSel" title="Line ending appended to ASCII commands" aria-label="Line ending">
-                        <option value="none">No EOL</option>
-                        <option value="cr">CR</option>
-                        <option value="lf">LF</option>
-                        <option value="crlf">CR+LF</option>
+                    <input type="text" id="cmdInput" placeholder="Command sequence…  ↑ ↓ history · Ctrl+S save" aria-label="Command sequence" autocomplete="off" spellcheck="false" disabled />
+                    <button id="btnBookmark" class="btn btn-icon" title="Save this command (Ctrl+S)" aria-label="Save this command" disabled>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1Z"/></svg>
+                    </button>
+                    <label class="switch wrap-quick" id="wrapQuick">
+                        <input type="checkbox" id="frameEnableQuick" aria-label="Wrap commands in header and footer" />
+                        <span class="switch-track" aria-hidden="true"></span>
+                        <span class="switch-text">Wrap</span>
+                        <span class="wrap-quick-preview" id="wrapQuickPreview"></span>
+                    </label>
+                    <select id="lineEnding" aria-label="Line ending" title="Line ending appended to each command">
+                        <option value="">No ending</option>
+                        <option value="\r">CR</option>
+                        <option value="\n">LF</option>
+                        <option value="\r\n" selected>CR+LF</option>
                     </select>
                     <button id="btnSend" class="btn btn-primary" disabled>
                         <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M4 12 20 4 13 20l-2-7-7-1Z"/></svg>
@@ -566,79 +801,161 @@
         </div>
     </div>
 
-    <!-- Quick command editor -->
-    <dialog id="qcDialog" aria-labelledby="qcDlgTitle">
-        <form id="qcForm" method="dialog" novalidate>
-            <div class="dlg-head"><h3 id="qcDlgTitle">Add command</h3></div>
-            <div class="dlg-body">
-                <div class="field">
-                    <label for="qcLabel">Button label</label>
-                    <input type="text" id="qcLabel" maxlength="24" placeholder="e.g. Get Status" autocomplete="off" />
-                </div>
-                <div class="field">
-                    <label for="qcPayload">Payload</label>
-                    <input type="text" id="qcPayload" placeholder="e.g. STATUS?" autocomplete="off" />
-                    <span class="field-hint" id="qcPayloadHint">ASCII — the line ending from the composer is appended.</span>
-                </div>
-                <div class="field">
-                    <span class="field-label">Format</span>
-                    <div class="segmented" id="qcFormat" role="group" aria-label="Payload format" style="align-self:flex-start">
-                        <button type="button" class="segmented-btn is-active" data-fmt="ascii" aria-pressed="true">ASCII</button>
-                        <button type="button" class="segmented-btn" data-fmt="hex" aria-pressed="false">HEX</button>
-                    </div>
-                </div>
-                <div class="dlg-error" id="qcError" role="alert"></div>
-            </div>
-            <div class="dlg-foot">
-                <button type="button" id="qcDelete" class="btn btn-danger-outline">Delete</button>
-                <span class="spacer"></span>
-                <button type="button" id="qcCancel" class="btn btn-ghost">Cancel</button>
-                <button type="submit" id="qcSave" class="btn btn-primary">Save</button>
-            </div>
-        </form>
-    </dialog>
-
     <div class="toast-host" id="toastHost" aria-live="polite"></div>
 
 <script>
     const $ = id => document.getElementById(id);
-    let device = null, characteristic = null, abort = false, uploading = false;
+
+    /* ================== state ================== */
+    let device = null;              // kept after disconnect so we can reconnect silently
+    let characteristic = null;      // null whenever the link is down
+
+    let uploading = false;
+    let sending = false;            // one GATT write at a time from the composer
+    let abort = false;
+    let linkLost = false;           // distinguishes a dropped link from a user abort
+    let pendingAck = null;          // { resolve, reject }
+    let resetStatusTimer = null;
+
     let activeType = 'all';
+    let viewMode = 'ascii';
 
-    const MAX_LOG_ROWS = 5000;
-    const EOL = { none: '', cr: '\r', lf: '\n', crlf: '\r\n' };
-    const textEnc = new TextEncoder();
-    let rxDecoder = new TextDecoder();
+    const MAX_ROWS = 5000;          // ring buffer for the log DOM
+    const SCROLL_LOCK_PX = 40;      // auto-scroll only when this close to the bottom
 
-    /* ---------- Storage (safe wrappers) ---------- */
-    const store = {
-        get(key, fallback) {
-            try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); }
-            catch { return fallback; }
-        },
-        set(key, value) {
-            try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage unavailable */ }
-        }
+    const RX_IDLE_MS = 120;         // flush a partial line after this much silence
+    let rxBuf = [];
+    let rxTimer = null;
+
+    const HISTORY_KEY = 'cmdHistory';
+    const HISTORY_MAX = 100;
+    const cmdHistory = [];
+    let histIdx = -1;
+    let histDraft = '';
+
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder('utf-8', { fatal: false });
+
+    /* ================== helpers ================== */
+    const delay = ms => new Promise(r => setTimeout(r, ms));
+    const checksum = bytes => { let s = 0; for (const b of bytes) s = (s + b) & 0xFF; return s; };
+    const checkxor = bytes => { let x = 0; for (const b of bytes) x = (x ^ b) & 0xFF; return x; };
+    const toHex = u8 => Array.from(u8, b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+
+    function clampInt(v, lo, hi, dflt) {
+        v = parseInt(v, 10);
+        if (Number.isNaN(v)) return dflt;
+        return Math.min(hi, Math.max(lo, v));
+    }
+
+    // Printable rendering: keep the payload readable without letting control bytes break the layout.
+    function toPrintable(u8) {
+        const s = decoder.decode(u8).replace(/\r?\n$/, '');
+        return s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, c => '\\x' + c.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase());
+    }
+
+    function formatBytes(n) {
+        if (n < 1024) return `${n} B`;
+        if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+        return `${(n / 1024 / 1024).toFixed(1)} MB`;
+    }
+
+    const formatETA = ms => {
+        const s = Math.ceil(ms / 1000);
+        if (s < 60) return s + 's';
+        return `${Math.floor(s / 60)}m ${s % 60}s`;
     };
 
-    /* ---------- Byte helpers ---------- */
-    function parseHex(s) {
-        const clean = s.replace(/0x/gi, '').replace(/[\s,:\-]/g, '');
-        if (!clean) throw new Error('Hex payload is empty');
-        if (/[^0-9a-f]/i.test(clean)) throw new Error('Hex payload has non-hex characters');
-        if (clean.length % 2) throw new Error('Hex payload needs whole bytes, e.g. "AA 01 FF"');
-        return Uint8Array.from(clean.match(/../g), h => parseInt(h, 16));
-    }
-    const toHex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+    /* ================== log ================== */
+    let rowCount = 0;               // tracked here so appendRow never re-queries the whole log
 
-    /* ---------- Log ---------- */
     function updateEmptyState() {
-        $('emptyState').style.display = $('console').querySelector('.log-row') ? 'none' : '';
+        $('emptyState').style.display = rowCount ? 'none' : '';
     }
+
     function updateEntryCount() {
-        const n = $('console').querySelectorAll('.log-row').length;
+        const n = rowCount;
         $('entryCount').textContent = `${n} ${n === 1 ? 'entry' : 'entries'}`;
         $('btnExport').disabled = n === 0;
+    }
+
+    function rowText(row) {
+        return (viewMode === 'hex' && row.dataset.hex) ? row.dataset.hex : row.dataset.ascii;
+    }
+
+    function applyRowFilter(row, q) {
+        const query = q === undefined ? $('logFilter').value.trim().toLowerCase() : q;
+        const matchesType = activeType === 'all' || row.dataset.type === activeType;
+        const haystack = `${row.dataset.ascii} ${row.dataset.hex || ''}`.toLowerCase();
+        row.style.display = (matchesType && (!query || haystack.includes(query))) ? '' : 'none';
+    }
+
+    function applyFilter() {
+        const q = $('logFilter').value.trim().toLowerCase();
+        $('console').querySelectorAll('.log-row').forEach(row => applyRowFilter(row, q));
+    }
+
+    function renderRows() {
+        $('console').querySelectorAll('.log-row').forEach(row => {
+            row.querySelector('.log-text').textContent = rowText(row);
+        });
+    }
+
+    function isNearBottom() {
+        const c = $('console');
+        return c.scrollHeight - c.scrollTop - c.clientHeight < SCROLL_LOCK_PX;
+    }
+
+    function appendRow(type, ascii, hex, level) {
+        const c = $('console');
+        const stick = isNearBottom();
+
+        const row = document.createElement('div');
+        row.className = 'log-row';
+        row.dataset.type = type;
+        row.dataset.ascii = ascii;
+        if (hex) row.dataset.hex = hex;
+        if (level) row.dataset.level = level;
+
+        const time = document.createElement('span');
+        time.className = 'log-time';
+        time.textContent = new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+        const isErr = level === 'error';
+        const badge = document.createElement('span');
+        badge.className = `log-badge log-badge--${isErr ? 'err' : type}`;
+        badge.textContent = isErr ? 'ERR' : type === 'in' ? 'IN' : type === 'out' ? 'OUT' : 'SYS';
+
+        const text = document.createElement('span');
+        text.className = 'log-text';
+        text.textContent = rowText(row);
+
+        row.append(time, badge, text);
+        c.appendChild(row);
+        rowCount++;
+
+        // Only the new row needs filtering — walking the whole list per notification stutters at speed.
+        applyRowFilter(row);
+
+        // Ring buffer: drop the oldest rows once the DOM gets heavy.
+        while (rowCount > MAX_ROWS) { c.querySelector('.log-row').remove(); rowCount--; }
+
+        if (stick) c.scrollTop = c.scrollHeight;
+        updateJumpButton();
+        updateEmptyState();
+        updateEntryCount();
+    }
+
+    const log    = (msg, type = 'sys') => appendRow(type, String(msg), null, null);
+    const logErr = msg => appendRow('sys', String(msg), null, 'error');
+    const logBytes = (u8, type) => appendRow(type, toPrintable(u8), toHex(u8), null);
+
+    function clearLog() {
+        $('console').querySelectorAll('.log-row').forEach(el => el.remove());
+        rowCount = 0;
+        updateEmptyState();
+        updateEntryCount();
+        updateJumpButton();
     }
 
     function exportLog() {
@@ -648,83 +965,33 @@
         const lines = Array.from(rows).map(row => {
             const time = row.querySelector('.log-time').textContent;
             const badge = row.querySelector('.log-badge').textContent.padEnd(3);
-            const text = row.querySelector('.log-text').textContent;
-            return `[${time}] ${badge} ${text}`;
+            return `[${time}] ${badge} ${rowText(row)}`;
         });
 
-        const fileBase = device && device.name
-            ? device.name.replace(/[\\/:*?"<>|]+/g, '_').trim()
-            : `ble-console-${new Date().toISOString().replace(/[:.]/g, '-')}`;
-        downloadText(lines.join('\n') + '\n', `${fileBase || 'ble-console'}.log`, 'text/plain');
-        showToast('Log exported', 'success');
-    }
+        const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+        const fileBase = (device && device.name ? device.name.replace(/[\\/:*?"<>|]+/g, '_').trim() : '') || 'ble-console';
 
-    function downloadText(content, filename, type) {
-        const url = URL.createObjectURL(new Blob([content], { type }));
         const a = document.createElement('a');
         a.href = url;
-        a.download = filename;
+        a.download = `${fileBase}-${stamp}.log`;
         document.body.appendChild(a);
         a.click();
         a.remove();
         URL.revokeObjectURL(url);
+
+        showToast('Log exported', 'success');
     }
 
-    function rowMatches(row, q) {
-        const matchesType = activeType === 'all' || row.dataset.type === activeType;
-        const matchesText = !q || row.textContent.toLowerCase().includes(q);
-        return matchesType && matchesText;
-    }
-    function applyFilter() {
-        const q = $('logFilter').value.trim().toLowerCase();
-        $('console').querySelectorAll('.log-row').forEach(row => {
-            row.style.display = rowMatches(row, q) ? '' : 'none';
-        });
+    function updateJumpButton() {
+        $('btnJump').classList.toggle('is-shown', !isNearBottom());
     }
 
-    const log = (msg, type = 'sys') => {
-        const con = $('console');
-        const nearBottom = con.scrollHeight - con.scrollTop - con.clientHeight < 40;
-
-        const row = document.createElement('div');
-        row.className = 'log-row';
-        row.dataset.type = type;
-
-        const time = document.createElement('span');
-        time.className = 'log-time';
-        time.textContent = new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
-        const badge = document.createElement('span');
-        badge.className = `log-badge log-badge--${type}`;
-        badge.textContent = type === 'in' ? 'IN' : type === 'out' ? 'OUT' : 'SYS';
-
-        const text = document.createElement('span');
-        text.className = 'log-text';
-        text.textContent = msg;
-
-        row.append(time, badge, text);
-        // Filter only the new row instead of re-scanning the whole log
-        if (!rowMatches(row, $('logFilter').value.trim().toLowerCase())) row.style.display = 'none';
-        con.appendChild(row);
-
-        // Cap log size so long sessions don't bog down the page
-        const rows = con.querySelectorAll('.log-row');
-        for (let i = 0; i < rows.length - MAX_LOG_ROWS; i++) rows[i].remove();
-
-        // Only auto-scroll if the user hasn't scrolled up to read history
-        if (nearBottom) con.scrollTop = con.scrollHeight;
-
-        updateEmptyState();
-        updateEntryCount();
-    };
-
-    function clearLog() {
-        $('console').querySelectorAll('.log-row').forEach(el => el.remove());
-        updateEmptyState();
-        updateEntryCount();
-    }
-
+    $('console').addEventListener('scroll', updateJumpButton);
+    $('btnJump').onclick = () => { $('console').scrollTop = $('console').scrollHeight; updateJumpButton(); };
     $('logFilter').addEventListener('input', applyFilter);
+
     $('typeFilter').querySelectorAll('.segmented-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             activeType = btn.dataset.type;
@@ -737,8 +1004,20 @@
         });
     });
 
-    /* ---------- Toasts ---------- */
-    function showToast(message, kind = 'info') {
+    $('viewMode').querySelectorAll('.segmented-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            viewMode = btn.dataset.view;
+            $('viewMode').querySelectorAll('.segmented-btn').forEach(b => {
+                const active = b === btn;
+                b.classList.toggle('is-active', active);
+                b.setAttribute('aria-pressed', String(active));
+            });
+            renderRows();
+        });
+    });
+
+    /* ================== toasts ================== */
+    function showToast(message, kind = 'info', action = null) {
         const el = document.createElement('div');
         el.className = `toast toast--${kind}`;
         el.setAttribute('role', 'status');
@@ -751,54 +1030,178 @@
         close.setAttribute('aria-label', 'Dismiss notification');
         close.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 
-        el.append(text, close);
-        $('toastHost').appendChild(el);
-
-        const dismiss = () => {
-            el.classList.remove('is-visible');
-            setTimeout(() => el.remove(), 200);
-        };
+        const dismiss = () => { el.classList.remove('is-visible'); setTimeout(() => el.remove(), 200); };
         close.onclick = dismiss;
 
+        el.append(text);
+        if (action) {
+            const btn = document.createElement('button');
+            btn.className = 'toast-action';
+            btn.textContent = action.label;
+            btn.onclick = () => { action.onClick(); dismiss(); };
+            el.append(btn);
+        }
+        el.append(close);
+        $('toastHost').appendChild(el);
+
         requestAnimationFrame(() => el.classList.add('is-visible'));
-        setTimeout(dismiss, 3600);
+        setTimeout(dismiss, action ? 6000 : 3600);
     }
 
-    /* ---------- Connection state ---------- */
+    /* ================== connection state ================== */
     function setConnectionState(state) {
         $('dot').className = `dot dot--${state}`;
         $('statusLabel').textContent = state === 'online' ? 'ONLINE' : state === 'connecting' ? 'LINKING' : 'OFFLINE';
         $('statusLabel').className = `status-label--${state}`;
 
         $('btnConnect').classList.toggle('is-loading', state === 'connecting');
-        $('btnConnectLabel').textContent = state === 'connecting' ? 'Connecting…' : 'Establish Link';
+        $('btnConnectLabel').textContent = state === 'connecting' ? 'Connecting…' : device ? 'Reconnect' : 'Establish link';
         $('btnConnect').disabled = state !== 'offline';
+
+        $('btnForget').hidden = !device || state !== 'offline';
+        $('btnForgetLabel').textContent = device && device.name ? `Forget ${device.name}` : 'Forget device';
 
         $('btnDisconnect').disabled = state !== 'online';
         $('cmdInput').disabled = state !== 'online';
-        $('btnSend').disabled = state !== 'online';
+
+        // Header connect button (only shown while the side panel is hidden)
+        const ql = $('btnQuickLink');
+        const devName = device && device.name ? device.name : 'device';
+        ql.dataset.state = state;
+        ql.disabled = state === 'connecting';
+        $('btnQuickLinkLabel').textContent = state === 'online' ? 'Disconnect' : state === 'connecting' ? 'Connecting…' : device ? 'Reconnect' : 'Connect';
+        ql.title = state === 'online' ? `Disconnect from ${devName}`
+                 : state === 'connecting' ? ''
+                 : device ? `Reconnect to ${devName} without the picker` : 'Pick a device and connect';
+        ql.className = `btn btn-sm quick-link ${state === 'online' ? 'btn-danger-outline' : 'btn-primary'}${state === 'connecting' ? ' is-loading' : ''}`;
+        ql.querySelector('.ql-icon').style.display = state === 'online' ? 'none' : '';
+
+        const qf = $('btnQuickForget');
+        qf.hidden = !device || state !== 'offline';
+        qf.title = `Forget ${devName} — the next Connect opens the device picker`;
+        syncSendControls();
         syncUploadButton();
-        syncQuickCmdState();
     }
 
-    /* ---------- File transfer UI ---------- */
-    function formatBytes(n) {
-        if (n < 1024) return `${n} B`;
-        if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-        return `${(n / 1024 / 1024).toFixed(1)} MB`;
+    // Commands share the single GATT characteristic with the file transfer, so
+    // nothing may be sent while a transfer runs (it would collide with a chunk
+    // write, and its "OK" reply could be mistaken for the chunk ACK).
+    function canSend() { return !!characteristic && !uploading && !sending; }
+
+    function syncSendControls() {
+        $('btnSend').disabled = !characteristic || uploading;
+        $('btnBookmark').disabled = $('cmdInput').disabled;
+        renderSaved();
     }
+
+    function rejectAck(reason) {
+        if (!pendingAck) return;
+        const p = pendingAck;
+        pendingAck = null;
+        p.reject(new Error(reason));
+    }
+
+    function teardownLink() {
+        characteristic = null;
+        if (uploading) { abort = true; linkLost = true; }
+        rejectAck('Link lost');
+        flushRx();
+        rxBuf = [];
+        clearTimeout(rxTimer);
+        setConnectionState('offline');
+    }
+
+    /* ================== command framing ================== */
+    function framingOn() { return $('frameEnable').checked; }
+    function lineEnding() { return $('lineEnding').value.replace(/\\r/g, '\r').replace(/\\n/g, '\n'); }
+
+    function buildFrame(body) {
+        return framingOn() ? $('frameHeader').value + body + $('frameFooter').value : body;
+    }
+
+    function updateFramePreview() {
+        const el = $('framePreview');
+        el.textContent = '';
+
+        const sample = $('cmdInput').value || 'COMMAND';
+        if (!framingOn()) {
+            el.append(document.createTextNode(sample));
+        } else {
+            const h = document.createElement('b'); h.textContent = $('frameHeader').value;
+            const f = document.createElement('b'); f.textContent = $('frameFooter').value;
+            el.append(h, document.createTextNode(sample), f);
+        }
+
+        const endingLabel = $('lineEnding').value; // already an escaped literal
+        if (endingLabel) {
+            const e = document.createElement('em');
+            e.textContent = endingLabel;
+            el.append(e);
+        }
+    }
+
+    ['frameEnable', 'frameHeader', 'frameFooter', 'lineEnding', 'cmdInput'].forEach(id => {
+        $(id).addEventListener('input', updateFramePreview);
+        $(id).addEventListener('change', updateFramePreview);
+    });
+
+    /* Framing settings are remembered, and mirrored to the composer's Wrap toggle. */
+    const FRAME_KEY = 'frameCfg';
+
+    function syncWrapQuick() {
+        const h = $('frameHeader').value, f = $('frameFooter').value;
+        $('frameEnableQuick').checked = framingOn();
+        $('wrapQuickPreview').textContent = `${h}…${f}`;
+        $('wrapQuick').title = `${framingOn() ? 'Wrapping ON' : 'Wrapping OFF'}: ${h}<command>${f}\nEdit header/footer in the side panel (Ctrl+B)`;
+    }
+
+    function saveFrameCfg() {
+        try {
+            localStorage.setItem(FRAME_KEY, JSON.stringify({
+                enabled: framingOn(), header: $('frameHeader').value, footer: $('frameFooter').value, ending: $('lineEnding').value,
+            }));
+        } catch (_) {}
+    }
+
+    function loadFrameCfg() {
+        try {
+            const c = JSON.parse(localStorage.getItem(FRAME_KEY) || 'null');
+            if (c && typeof c === 'object') {
+                if (typeof c.enabled === 'boolean') $('frameEnable').checked = c.enabled;
+                if (typeof c.header === 'string') $('frameHeader').value = c.header;
+                if (typeof c.footer === 'string') $('frameFooter').value = c.footer;
+                if (typeof c.ending === 'string' && [...$('lineEnding').options].some(o => o.value === c.ending)) $('lineEnding').value = c.ending;
+            }
+        } catch (_) {}
+        syncWrapQuick();
+    }
+
+    ['frameEnable', 'frameHeader', 'frameFooter', 'lineEnding'].forEach(id => {
+        $(id).addEventListener('input', () => { syncWrapQuick(); saveFrameCfg(); });
+        $(id).addEventListener('change', () => { syncWrapQuick(); saveFrameCfg(); });
+    });
+
+    $('frameEnableQuick').addEventListener('change', () => {
+        $('frameEnable').checked = $('frameEnableQuick').checked;
+        $('frameEnable').dispatchEvent(new Event('change'));
+    });
+
+    /* ================== file picker UI ================== */
     function syncUploadButton() {
         $('btnUpload').disabled = uploading || !(characteristic && $('fileIn').files.length);
-        $('chunkSz').disabled = uploading;
     }
+
     function updateFileLabel() {
         const f = $('fileIn').files[0];
         $('fileName').textContent = f ? f.name : 'Drop a file or click to browse';
+        $('fileName').title = f ? f.name : '';
         $('fileMeta').textContent = f ? formatBytes(f.size) : '';
         syncUploadButton();
+        updateWireNote();
     }
 
     $('fileIn').addEventListener('change', updateFileLabel);
+
     const dropzone = $('dropzone');
     ['dragenter', 'dragover'].forEach(evt => dropzone.addEventListener(evt, e => {
         e.preventDefault();
@@ -810,392 +1213,868 @@
     }));
     dropzone.addEventListener('drop', e => {
         const files = e.dataTransfer.files;
-        if (files && files.length) {
-            $('fileIn').files = files;
-            updateFileLabel();
-        }
+        if (files && files.length) { $('fileIn').files = files; updateFileLabel(); }
     });
 
-    /* ---------- BLE ---------- */
-    // All GATT writes go through one queue. Web Bluetooth rejects overlapping
-    // operations ("GATT operation already in progress"), which happened when a
-    // command was sent while a file upload was running.
-    let writeChain = Promise.resolve();
-    function bleWrite(bytes) {
-        const ch = characteristic;
-        const p = writeChain.then(() => {
-            if (!ch) throw new Error('Not connected');
-            // Prefer acknowledged writes; fall back to write-without-response
-            // for characteristics that only support that.
-            if (!ch.properties.write && ch.properties.writeWithoutResponse && ch.writeValueWithoutResponse) {
-                return ch.writeValueWithoutResponse(bytes);
-            }
-            return ch.writeValueWithResponse ? ch.writeValueWithResponse(bytes) : ch.writeValue(bytes);
+    /* ================== RX reassembly ================== */
+    function flushRx() {
+        if (!rxBuf.length) return;
+        logBytes(new Uint8Array(rxBuf), 'in');
+        rxBuf = [];
+    }
+
+    function onNotify(u8) {
+        for (const b of u8) rxBuf.push(b);
+
+        let idx;
+        while ((idx = rxBuf.indexOf(0x0A)) !== -1) {
+            logBytes(new Uint8Array(rxBuf.splice(0, idx + 1)), 'in');
+        }
+
+        clearTimeout(rxTimer);
+        if (rxBuf.length) rxTimer = setTimeout(flushRx, RX_IDLE_MS);
+    }
+
+    /* ================================================================
+       FILE TRANSFER — FTP header + F/T framed chunks + checksums
+       Flow control: waits for the firmware's per-packet "OK" (matches
+       Handle_FWM_upgrade, which replies after every valid packet).
+       Any "ERROR" notification aborts the transfer immediately.
+       ================================================================ */
+
+    const FRAMING_BYTES  = 4;                    // 'F','T', sum, xor
+    const MAX_DATA_CHUNK = 512 - FRAMING_BYTES;  // 508: ATT max attribute = 512 B
+    const MIN_CHUNK      = 20;                   // safe under the 23 B default MTU
+    const MAX_RETRIES    = 3;
+    const CFG_IDS = ['cfgChunk', 'cfgHeaderChunk', 'cfgDelay', 'cfgAckTimeout', 'cfgPerChunkAck'];
+
+    const cfg = { chunk: 500, headerChunk: 200, delay: 0, ackTimeout: 10000, perChunkAck: true };
+
+    function writeCfgToInputs() {
+        $('cfgChunk').value = cfg.chunk;
+        $('cfgHeaderChunk').value = cfg.headerChunk;
+        $('cfgDelay').value = cfg.delay;
+        $('cfgAckTimeout').value = cfg.ackTimeout;
+        $('cfgPerChunkAck').checked = cfg.perChunkAck;
+        updateWireNote();
+    }
+
+    function updateWireNote() {
+        const f = $('fileIn').files[0];
+        const el = $('wireNote');
+        el.textContent = '';
+
+        const wireLine = document.createElement('div');
+        const b = document.createElement('b');
+        b.textContent = `${cfg.chunk + FRAMING_BYTES} B`;
+        wireLine.append(document.createTextNode('Wire packet: '), b, document.createTextNode(` (${cfg.chunk} B data + ${FRAMING_BYTES} B framing)`));
+        el.append(wireLine);
+
+        const line = document.createElement('div');
+        if (f) {
+            const chunks = Math.ceil(f.size / cfg.chunk);
+            line.textContent = `${formatBytes(f.size)} → ${chunks} chunk${chunks === 1 ? '' : 's'}`;
+        } else {
+            line.textContent = 'No file selected';
+        }
+        el.append(line);
+    }
+
+    function loadCfg() {
+        try { Object.assign(cfg, JSON.parse(localStorage.getItem('xferCfg') || '{}')); } catch (_) {}
+        cfg.chunk       = clampInt(cfg.chunk, MIN_CHUNK, MAX_DATA_CHUNK, 500);
+        cfg.headerChunk = clampInt(cfg.headerChunk, MIN_CHUNK, MAX_DATA_CHUNK, 200);
+        cfg.delay       = clampInt(cfg.delay, 0, 2000, 0);
+        cfg.ackTimeout  = clampInt(cfg.ackTimeout, 500, 60000, 10000);
+        cfg.perChunkAck = cfg.perChunkAck !== false;
+        writeCfgToInputs();
+    }
+
+    function saveCfg() {
+        cfg.chunk       = clampInt($('cfgChunk').value, MIN_CHUNK, MAX_DATA_CHUNK, 500);
+        cfg.headerChunk = clampInt($('cfgHeaderChunk').value, MIN_CHUNK, MAX_DATA_CHUNK, 200);
+        cfg.delay       = clampInt($('cfgDelay').value, 0, 2000, 0);
+        cfg.ackTimeout  = clampInt($('cfgAckTimeout').value, 500, 60000, 10000);
+        cfg.perChunkAck = $('cfgPerChunkAck').checked;
+        writeCfgToInputs(); // reflect clamped values
+        try { localStorage.setItem('xferCfg', JSON.stringify(cfg)); } catch (_) {}
+        log(`Transfer cfg: chunk=${cfg.chunk}B (${cfg.chunk + FRAMING_BYTES}B wire), header=${cfg.headerChunk}B, delay=${cfg.delay}ms, ack=${cfg.ackTimeout}ms, perChunkAck=${cfg.perChunkAck ? 'on' : 'off'}`, 'sys');
+    }
+
+    function lockCfg(locked) { CFG_IDS.forEach(id => $(id).disabled = locked); }
+
+    /* ---- ACK plumbing ----
+       An ACK is a reply line that *starts with* OK or ERROR (after stripping the
+       command-framing header/footer and leading punctuation such as "+" or "$").
+       Matching anywhere in the text would accept "TOKEN", "NOT OK" or a debug print.
+       Replies are buffered, so an "O" + "K\r\n" split across two notifications still counts. */
+    const ACK_OK_RE  = /^[^A-Za-z0-9]*OK\b/;
+    const ACK_ERR_RE = /^[^A-Za-z0-9]*ERROR\b/;
+    let ackBuf = '';
+
+    function normalizeReply(line) {
+        let t = line.trim();
+        const h = $('frameHeader').value, f = $('frameFooter').value;
+        if (h && t.startsWith(h)) t = t.slice(h.length);
+        if (f && t.endsWith(f)) t = t.slice(0, -f.length);
+        return t.trim();
+    }
+
+    // complete = the line ended with a newline. A fragment without one is only
+    // accepted when it is exactly "OK" (or begins with ERROR), so a partial "O" waits.
+    function settleAck(line, complete) {
+        const t = normalizeReply(line);
+        if (!t || !pendingAck) return false;
+        const p = pendingAck;
+        if (ACK_ERR_RE.test(t)) { pendingAck = null; p.reject(new Error('Device: ' + t)); return true; }
+        if (complete ? ACK_OK_RE.test(t) : /^[^A-Za-z0-9]*OK$/.test(t)) { pendingAck = null; p.resolve(); return true; }
+        return false;
+    }
+
+    function handleAck(u8) {
+        if (!pendingAck) { ackBuf = ''; return; }
+        ackBuf += decoder.decode(u8);
+        const lines = ackBuf.split('\n');
+        const tail = lines.pop();
+        for (const ln of lines) if (settleAck(ln, true)) { ackBuf = ''; return; }
+        if (settleAck(tail, false)) { ackBuf = ''; return; }
+        ackBuf = tail.length > 256 ? tail.slice(-64) : tail;
+    }
+
+    function waitForAck(timeoutMs) {
+        return new Promise((resolve, reject) => {
+            if (pendingAck) return reject(new Error('ACK already pending'));
+            ackBuf = '';   // drop anything stale received before this ACK was armed
+            const entry = {};
+            const timer = setTimeout(() => {
+                if (pendingAck === entry) { pendingAck = null; reject(new Error('ACK timeout')); }
+            }, timeoutMs || 2000);
+            entry.resolve = v => { clearTimeout(timer); resolve(v); };
+            entry.reject  = e => { clearTimeout(timer); reject(e); };
+            pendingAck = entry;
         });
-        writeChain = p.catch(() => {});
-        return p;
     }
 
-    function onNotify(e) {
-        // stream:true keeps multi-byte UTF-8 chars intact across packet boundaries
-        log(rxDecoder.decode(e.target.value, { stream: true }), 'in');
+    // Abandon an armed ACK whose write never made it out, without tripping
+    // an unhandled rejection.
+    function abandonAck(promise) {
+        promise.catch(() => {});
+        rejectAck('Abandoned');
     }
 
+    // Write with response when the characteristic supports it (gives ATT-level
+    // confirmation), otherwise fall back to write-without-response.
+    function gattWrite(bytes) {
+        const c = characteristic;
+        if (!c) return Promise.reject(new Error('Link lost'));
+        const p = c.properties || {};
+        if (p.write && c.writeValueWithResponse) return c.writeValueWithResponse(bytes);
+        if (p.writeWithoutResponse && c.writeValueWithoutResponse) return c.writeValueWithoutResponse(bytes);
+        return c.writeValue(bytes);
+    }
+
+    async function withRetry(fn, tries = MAX_RETRIES) {
+        let last;
+        for (let i = 0; i < tries; i++) {
+            if (abort) throw new Error('Aborted');
+            try { return await fn(); }
+            catch (e) {
+                last = e;
+                log(`Retry ${i + 1}/${tries}: ${e.message || e}`, 'sys');
+                await delay(300 * (i + 1));
+            }
+        }
+        throw last;
+    }
+
+    /* ---- transfer bar (fixed height, so none of this can reflow the page) ---- */
+    function setXferState(state) { $('xferBar').dataset.state = state; }
+
+    function setProgress(pct, stage) {
+        $('pBar').style.width = `${pct}%`;
+        $('pText').textContent = `${Math.round(pct)}%`;
+        if (stage !== undefined) $('pStage').textContent = stage;
+    }
+
+    function setXferStat(speedBps, etaMs) {
+        const speed = speedBps ? (speedBps / 1024).toFixed(1) + ' KB/s' : '—';
+        const eta = etaMs ? formatETA(etaMs) : '—';
+        $('xferStat').textContent = `Speed: ${speed} · ETA: ${eta}`;
+    }
+
+    function resetXferBar() {
+        setXferState('idle');
+        $('xferName').textContent = 'No transfer';
+        $('xferName').title = '';
+        setProgress(0, 'Idle');
+        setXferStat(null, null);
+    }
+
+    function writeGuard() {
+        if (!characteristic) throw new Error('Link lost');
+    }
+
+    /* ---- one transfer attempt at the given sizes ---- */
+    async function runTransfer(file, data, chunkSize, headerChunkSize) {
+        const totalChunks = Math.ceil(data.length / chunkSize);
+        const fileSum = checksum(data), fileXor = checkxor(data);
+
+        log(`Initiating stream: ${file.name} — ${data.length} B, ${totalChunks} chunk(s) × ${chunkSize} B (+${FRAMING_BYTES} B framing), flow=${cfg.perChunkAck ? 'per-chunk ACK' : 'delay ' + cfg.delay + 'ms'}`, 'sys');
+
+        // ---- Header: "FTP,<name>,<len>,<chunks>,<sum>,<xor>,<chunkSize>," + hSum + hXor + '&'
+        const headerStr = `FTP,${file.name},${data.length},${totalChunks},${fileSum},${fileXor},${chunkSize},`;
+        const headerBytes = encoder.encode(headerStr);
+        const fullHeader = new Uint8Array(headerBytes.length + 3);
+        fullHeader.set(headerBytes, 0);
+        fullHeader[headerBytes.length]     = checksum(headerBytes);
+        fullHeader[headerBytes.length + 1] = checkxor(headerBytes);
+        fullHeader[headerBytes.length + 2] = '&'.charCodeAt(0);
+
+        setProgress(0, 'Sending header');
+
+        // Arm the ACK BEFORE sending, so a fast reply can't be missed.
+        const headerAck = waitForAck(cfg.ackTimeout);
+
+        for (let off = 0; off < fullHeader.length; off += headerChunkSize) {
+            if (abort) { abandonAck(headerAck); throw new Error('Aborted before start'); }
+            writeGuard();
+            try {
+                await withRetry(() => gattWrite(fullHeader.slice(off, off + headerChunkSize)));
+            } catch (e) {
+                abandonAck(headerAck);
+                // Nothing reached the device yet, so the caller may safely retry smaller.
+                if (off === 0) e.atStart = true;
+                throw e;
+            }
+            await delay(50);
+        }
+
+        log('Header sent; awaiting ACK ("OK")…', 'sys');
+        setProgress(0, 'Waiting for ACK');
+        await headerAck;
+        log('ACK received. Streaming data.', 'sys');
+
+        // ---- Data chunks: 'F','T', <data>, sum, xor
+        const t0 = performance.now();
+        let sentBytes = 0;
+
+        for (let i = 0; i < totalChunks; i++) {
+            if (abort) throw new Error('Aborted');
+            writeGuard();
+
+            const chunk = data.subarray(i * chunkSize, (i + 1) * chunkSize);
+
+            const payload = new Uint8Array(chunk.length + FRAMING_BYTES);
+            payload[0] = 0x46; // 'F'
+            payload[1] = 0x54; // 'T'
+            payload.set(chunk, 2);
+            payload[chunk.length + 2] = checksum(payload.subarray(0, chunk.length + 2));
+            payload[chunk.length + 3] = checkxor(payload.subarray(0, chunk.length + 2));
+
+            if (cfg.perChunkAck) {
+                // The firmware replies "OK" after every valid packet. Holding the next
+                // write until then stops us overwriting Ble_rxbuff while the ESP is
+                // still committing the previous chunk to flash.
+                const chunkAck = waitForAck(cfg.ackTimeout);
+                try {
+                    await withRetry(() => gattWrite(payload));
+                } catch (e) {
+                    abandonAck(chunkAck);
+                    throw new Error(`Chunk ${i + 1}/${totalChunks}: ${e.message || e}`);
+                }
+                await chunkAck;
+            } else {
+                await withRetry(() => gattWrite(payload));
+            }
+
+            if (cfg.delay) await delay(cfg.delay);
+
+            sentBytes += chunk.length;
+            setProgress(((i + 1) / totalChunks) * 100, `${formatBytes(sentBytes)} / ${formatBytes(data.length)} · chunk ${i + 1}/${totalChunks}`);
+
+            if (i % 8 === 0 || i === totalChunks - 1) {
+                const dt = (performance.now() - t0) / 1000;
+                const speedBps = dt > 0 ? sentBytes / dt : 0;
+                setXferStat(speedBps, speedBps > 0 ? (data.length - sentBytes) / speedBps * 1000 : null);
+            }
+        }
+
+        log(`Stream complete: ${file.name} (${data.length} bytes, sum=${fileSum}, xor=${fileXor})`, 'sys');
+    }
+
+    async function upload() {
+        if (uploading) { logErr('Upload already in progress'); return; }
+        if (sending) { showToast('Wait for the command to finish sending', 'warning'); return; }
+        const file = $('fileIn').files[0];
+        if (!file || !characteristic) { logErr('Pick a file and connect first'); return; }
+
+        uploading = true;
+        abort = false;
+        linkLost = false;
+        clearTimeout(resetStatusTimer);
+        $('btnUpload').disabled = true;
+        $('btnAbort').disabled = false;
+        lockCfg(true);
+        syncSendControls();
+
+        setXferState('active');
+        $('xferName').textContent = file.name;
+        $('xferName').title = file.name;
+        setProgress(0, 'Preparing');
+        setXferStat(null, null);
+
+        try {
+            const data = new Uint8Array(await file.arrayBuffer());
+
+            try {
+                await runTransfer(file, data, cfg.chunk, cfg.headerChunk);
+            } catch (e) {
+                // Web Bluetooth never exposes the negotiated MTU. If the very first
+                // header write is rejected, the link is probably still at the 23 B
+                // default — retry the whole transfer at 20 B before giving up.
+                if (e.atStart && !abort && cfg.chunk > MIN_CHUNK) {
+                    log(`Header write rejected at ${cfg.headerChunk} B — retrying the transfer at ${MIN_CHUNK} B chunks`, 'sys');
+                    showToast('MTU looks small, retrying at 20 B', 'warning');
+                    await runTransfer(file, data, MIN_CHUNK, MIN_CHUNK);
+                } else {
+                    throw e;
+                }
+            }
+
+            setXferState('done');
+            setProgress(100, 'Complete');
+            showToast('Transfer complete', 'success');
+        } catch (e) {
+            const msg = linkLost ? 'Link lost during transfer' : (e.message || String(e));
+            const aborted = !linkLost && (abort || /abort/i.test(msg));
+            logErr('Stream ' + (aborted ? 'aborted' : 'error') + ': ' + msg);
+            showToast(aborted ? 'Transfer aborted' : 'Transfer failed: ' + msg, aborted ? 'warning' : 'error');
+            setXferState('error');
+            $('pStage').textContent = aborted ? 'Aborted' : 'Failed';
+        } finally {
+            uploading = false;
+            pendingAck = null;
+            $('btnAbort').disabled = true;
+            lockCfg(false);
+            syncSendControls();
+            syncUploadButton();
+            resetStatusTimer = setTimeout(resetXferBar, 4000);
+        }
+    }
+
+    /* ================== BLE ================== */
+    // Named handlers: addEventListener ignores a second add of the same function,
+    // so reconnecting can never stack duplicate listeners (double IN lines / ACKs).
     function onDisconnected() {
-        abort = true;
-        characteristic = null;
-        writeChain = Promise.resolve();
-        setConnectionState('offline');
+        teardownLink();
         log('Interface link terminated', 'sys');
         showToast('Device disconnected', 'info');
     }
 
-    async function initBLE() {
+    function onValueChanged(e) {
+        const v = e.target.value;
+        const u8 = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+
+        // Flow control runs off the raw notification, not the line-reassembly
+        // buffer — an "OK" without a newline must not wait on the idle flush.
+        handleAck(u8);
+        onNotify(u8);
+    }
+
+    async function connect(reuse = false) {
         if (!navigator.bluetooth) {
-            const reason = window.isSecureContext
-                ? 'Web Bluetooth is not available in this browser. Use Chrome or Edge on desktop/Android (Bluefy on iOS).'
-                : 'Web Bluetooth needs HTTPS. Open this page over https:// or localhost.';
-            log(reason, 'sys');
-            showToast(window.isSecureContext ? 'Use Chrome or Edge — this browser has no Web Bluetooth' : 'Page must be served over HTTPS', 'error');
+            logErr('Web Bluetooth is not available in this browser.');
+            showToast('Web Bluetooth not supported in this browser', 'error');
             return;
         }
 
-        const sUUID = $('svc').value.trim().toLowerCase();
-        const cUUID = $('chr').value.trim().toLowerCase();
+        const sUUID = $('svc').value.trim();
+        const cUUID = $('chr').value.trim();
         setConnectionState('connecting');
 
         try {
-            log('Scanning for hardware…', 'sys');
-            device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [sUUID] });
-            // Same function reference → re-adding on reconnect does not duplicate the listener
+            if (!reuse || !device) {
+                log('Scanning for hardware…', 'sys');
+                device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [sUUID] });
+            } else {
+                log(`Reconnecting to ${device.name || 'device'}…`, 'sys');
+            }
+
             device.addEventListener('gattserverdisconnected', onDisconnected);
 
             const server = await device.gatt.connect();
             const service = await server.getPrimaryService(sUUID);
-            characteristic = await service.getCharacteristic(cUUID);
+            const chr = await service.getCharacteristic(cUUID);
 
-            const props = characteristic.properties;
-            if (props.notify || props.indicate) {
-                rxDecoder = new TextDecoder();
-                characteristic.addEventListener('characteristicvaluechanged', onNotify);
-                await characteristic.startNotifications();
-            } else {
-                log('Characteristic has no notify/indicate — TX only, no incoming data', 'sys');
-            }
-            if (!props.write && !props.writeWithoutResponse) {
-                log('Characteristic is not writable — commands and uploads will fail', 'sys');
-            }
+            chr.addEventListener('characteristicvaluechanged', onValueChanged);
+            await chr.startNotifications();
+            characteristic = chr;
 
             setConnectionState('online');
             log(`System ready. Device: ${device.name || 'Unnamed device'}`, 'sys');
             showToast(`Connected to ${device.name || 'device'}`, 'success');
         } catch (e) {
-            if (e.name === 'NotFoundError' && /cancel/i.test(e.message)) {
-                // User closed the device chooser — not an error
-                log('Device selection cancelled', 'sys');
-            } else {
-                log(e.message, 'sys');
-                showToast(e.message, 'error');
-            }
+            logErr(e.message);
+            showToast(e.message, 'error');
             characteristic = null;
-            if (device && device.gatt.connected) device.gatt.disconnect();
+            // GATT may have connected before service/characteristic lookup failed — don't leave it open.
+            try { if (device && device.gatt.connected) device.gatt.disconnect(); } catch (_) {}
             setConnectionState('offline');
         }
     }
 
-    // Shared send path for the composer and quick-command buttons
-    async function sendPayload(payload, format = 'ascii') {
-        if (!characteristic) return false;
-        let bytes;
+    // Sends one command (framing + line ending applied here, at send time).
+    // Shared by the composer, saved-command buttons and Alt+1…9.
+    async function sendCommand(raw) {
+        if (!raw) return false;
+        if (!characteristic) { showToast('Not connected', 'warning'); return false; }
+        if (uploading) { showToast('Wait for the file transfer to finish', 'warning'); return false; }
+        if (sending) return false;
+
+        sending = true;
+        const bytes = encoder.encode(buildFrame(raw) + lineEnding());
         try {
-            bytes = format === 'hex' ? parseHex(payload) : textEnc.encode(payload + EOL[$('eolSel').value]);
-        } catch (e) {
-            showToast(e.message, 'error');
-            return false;
-        }
-        try {
-            await bleWrite(bytes);
-            log(format === 'hex' ? `[HEX] ${toHex(bytes)}` : payload, 'out');
+            await gattWrite(bytes);
+            logBytes(bytes, 'out');
+            pushHistory(raw);
             return true;
         } catch (e) {
-            log('Write failed: ' + e.message, 'sys');
+            logErr(e.message);
             showToast('Send failed: ' + e.message, 'error');
             return false;
+        } finally {
+            sending = false;
         }
     }
 
     async function sendMessage() {
-        const val = $('cmdInput').value;
-        if (!val) return;
-        if (await sendPayload(val, 'ascii')) $('cmdInput').value = '';
-    }
-
-    async function upload() {
-        const file = $('fileIn').files[0];
-        if (!file || !characteristic) return;
-        abort = false;
-        uploading = true;
-        let hadError = false;
-        syncUploadButton();
-        $('btnAbort').disabled = false;
-
-        try {
-            const data = new Uint8Array(await file.arrayBuffer());
-            // Web Bluetooth doesn't expose the negotiated MTU, so the user picks it.
-            // 20 bytes fits the default ATT MTU of 23; 512 is the max attribute value length.
-            const size = Math.max(1, Math.min(512, parseInt($('chunkSz').value, 10) || 20));
-            $('chunkSz').value = size;
-            store.set('bleconsole.chunk', size);
-            const total = Math.ceil(data.length / size);
-
-            log(`Initiating stream: ${file.name} (${formatBytes(data.length)}, ${total} chunks)`, 'sys');
-            for (let i = 0; i < total; i++) {
-                if (abort) break;
-                const chunk = data.slice(i * size, (i + 1) * size);
-                try {
-                    await bleWrite(chunk);
-                    const pct = Math.round(((i + 1) / total) * 100);
-                    $('pBar').style.width = `${pct}%`;
-                    $('pText').textContent = `${pct}%`;
-                    await new Promise(r => setTimeout(r, 50));
-                } catch (e) {
-                    log('Stream error: ' + e.message, 'sys');
-                    showToast('Transfer failed: ' + e.message, 'error');
-                    hadError = true;
-                    break;
-                }
-            }
-        } finally {
-            log(hadError ? 'Stream failed' : abort ? 'Stream aborted' : 'Stream sent', 'sys');
-            if (!hadError) showToast(abort ? 'Transfer aborted' : 'Transfer complete', abort ? 'warning' : 'success');
-
-            uploading = false;
-            $('btnAbort').disabled = true;
-            syncUploadButton();
-            setTimeout(() => { $('pBar').style.width = '0%'; $('pText').textContent = '0%'; }, 1000);
+        if (await sendCommand($('cmdInput').value)) {
+            histIdx = -1;
+            histDraft = '';
+            $('cmdInput').value = '';
+            updateFramePreview();
         }
     }
 
-    /* ---------- Quick commands ---------- */
-    const QC_KEY = 'bleconsole.quickcmds.v1';
-    const QC_DEFAULTS = [
-        { label: 'Status', payload: 'STATUS?', format: 'ascii' },
-        { label: 'Version', payload: 'VER?', format: 'ascii' },
-        { label: 'Reboot', payload: 'RESET', format: 'ascii' },
-        { label: 'Ping (hex)', payload: 'AA 55 01 00', format: 'hex' }
-    ];
-    let quickCmds = sanitizeCmds(store.get(QC_KEY, QC_DEFAULTS)) || QC_DEFAULTS.slice();
-    let qcEditing = false;
-    let qcEditIndex = -1;
-    let qcFormat = 'ascii';
+    function pushHistory(raw) {
+        if (cmdHistory[cmdHistory.length - 1] !== raw) cmdHistory.push(raw);
+        if (cmdHistory.length > HISTORY_MAX) cmdHistory.splice(0, cmdHistory.length - HISTORY_MAX);
+        try { localStorage.setItem(HISTORY_KEY, JSON.stringify(cmdHistory)); } catch (_) {}
+    }
 
-    function sanitizeCmds(list) {
-        if (!Array.isArray(list)) return null;
-        return list
-            .filter(c => c && typeof c.label === 'string' && typeof c.payload === 'string')
-            .map(c => ({
-                label: c.label.slice(0, 24),
-                payload: c.payload,
-                format: c.format === 'hex' ? 'hex' : 'ascii'
+    function loadHistory() {
+        try {
+            const v = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+            if (Array.isArray(v)) cmdHistory.push(...v.filter(s => typeof s === 'string' && s).slice(-HISTORY_MAX));
+        } catch (_) {}
+    }
+
+    /* ================== saved commands ==================
+       Stored raw (unframed) in localStorage, so the current Wrap setting and
+       line ending are applied when the command is sent. */
+    const SAVED_KEY = 'savedCmds';
+
+    // Built-in commands: seeded on first run, and re-added by "Restore defaults".
+    const DEFAULT_CMDS = [
+        { label: 'Restart',     cmd: 'TEST OFF' },
+        { label: 'Status',      cmd: 'SYSSTATUS' },
+        { label: 'GPRS status', cmd: 'GPRSSSTATUS' },
+    ];
+
+    let savedCmds = [];
+    let editingId = null;
+
+    const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+    function sanitizeSaved(arr) {
+        if (!Array.isArray(arr)) return [];
+        return arr
+            .filter(x => x && typeof x.cmd === 'string' && x.cmd.length)
+            .map(x => ({
+                id: typeof x.id === 'string' && x.id ? x.id : newId(),
+                label: typeof x.label === 'string' ? x.label.trim().slice(0, 60) : '',
+                cmd: x.cmd,
             }));
     }
-    const saveCmds = () => store.set(QC_KEY, quickCmds);
 
-    function renderQuickCmds() {
-        const grid = $('qcGrid');
-        grid.replaceChildren();
-        grid.classList.toggle('is-editing', qcEditing);
+    function loadSaved() {
+        let stored = null;
+        try { stored = localStorage.getItem(SAVED_KEY); } catch (_) {}
 
-        if (!quickCmds.length) {
-            const empty = document.createElement('div');
-            empty.className = 'qc-empty';
-            empty.textContent = 'No commands yet — click + to add one.';
-            grid.appendChild(empty);
+        if (stored === null) {
+            // First run in this browser: start with the built-in set.
+            savedCmds = DEFAULT_CMDS.map(d => ({ id: newId(), ...d }));
+            persistSaved();
+            return;
+        }
+        try { savedCmds = sanitizeSaved(JSON.parse(stored)); }
+        catch (_) { savedCmds = []; }
+    }
+
+    // Adds back any built-in command that's missing (matched by command text),
+    // at the top in their default order. Your own commands are left alone.
+    function restoreDefaults() {
+        const have = new Set(savedCmds.map(x => x.cmd));
+        const missing = DEFAULT_CMDS.filter(d => !have.has(d.cmd)).map(d => ({ id: newId(), ...d }));
+        if (!missing.length) { showToast('All default commands are already in the list', 'info'); return; }
+        savedCmds.unshift(...missing);
+        persistSaved();
+        renderSaved();
+        showToast(`Restored ${missing.length} default command${missing.length === 1 ? '' : 's'}`, 'success');
+    }
+
+    function persistSaved() {
+        try { localStorage.setItem(SAVED_KEY, JSON.stringify(savedCmds)); }
+        catch (_) { showToast('Browser storage unavailable — use Export to keep your commands', 'warning'); }
+    }
+
+    const ICONS = {
+        send: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M4 12 20 4 13 20l-2-7-7-1Z"/></svg>',
+        edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>',
+        up:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>',
+        del:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M7 7l1 13a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2l1-13"/></svg>',
+    };
+
+    function iconButton(kind, title, onClick, disabled = false) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'icon-btn' + (kind === 'send' ? ' icon-btn--send' : kind === 'del' ? ' icon-btn--danger' : '');
+        b.title = title;
+        b.setAttribute('aria-label', title);
+        b.innerHTML = ICONS[kind];
+        b.disabled = disabled;
+        b.addEventListener('click', e => { e.stopPropagation(); onClick(); });
+        return b;
+    }
+
+    function loadIntoComposer(s) {
+        const input = $('cmdInput');
+        input.value = s.cmd;
+        histIdx = -1;
+        updateFramePreview();
+        if (!input.disabled) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+    }
+
+    // One-click chips above the command box, shown while the side panel is hidden.
+    function renderQuickBar() {
+        const bar = $('quickBar');
+        bar.textContent = '';
+        bar.classList.toggle('has-items', savedCmds.length > 0);
+        if (!savedCmds.length) return;
+
+        const title = document.createElement('span');
+        title.className = 'quick-bar-title';
+        title.textContent = 'Saved';
+        bar.append(title);
+
+        const blocked = !characteristic || uploading;
+        savedCmds.forEach((s, i) => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'quick-chip';
+            chip.disabled = blocked;
+            chip.title = `${blocked ? (uploading ? 'Transfer in progress' : 'Connect to send') : 'Send'}: ${s.cmd}${i < 9 ? `  (Alt+${i + 1})` : ''}`;
+            const key = document.createElement('span');
+            key.className = 'saved-key';
+            key.textContent = i < 9 ? String(i + 1) : '·';
+            chip.append(key, document.createTextNode(s.label || s.cmd));
+            chip.addEventListener('click', () => sendCommand(s.cmd));
+            bar.append(chip);
+        });
+    }
+
+    function renderSaved() {
+        renderQuickBar();
+        const list = $('savedList');
+        list.textContent = '';
+        $('savedCount').textContent = savedCmds.length ? `· ${savedCmds.length}` : '';
+        $('btnSavedExport').disabled = !savedCmds.length;
+
+        if (!savedCmds.length) {
+            const p = document.createElement('div');
+            p.className = 'saved-empty';
+            p.textContent = 'Nothing saved yet. Type a command above, or press Ctrl+S in the command box.';
+            list.append(p);
+            return;
         }
 
-        quickCmds.forEach((cmd, i) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'qc-btn';
-            btn.dataset.index = i;
-            btn.title = qcEditing ? `Edit "${cmd.label}"` : `Send: ${cmd.payload}`;
+        const sendBlocked = !characteristic || uploading;
+        savedCmds.forEach((s, i) => {
+            const row = document.createElement('div');
+            row.className = 'saved-item' + (s.id === editingId ? ' is-editing' : '');
+            row.tabIndex = 0;
+            row.title = `Click to load into the command box${i < 9 ? ` · Alt+${i + 1} to send` : ''}\n${s.cmd}`;
 
+            const key = document.createElement('span');
+            key.className = 'saved-key';
+            key.textContent = i < 9 ? String(i + 1) : '·';
+
+            const body = document.createElement('div');
+            body.className = 'saved-body';
             const label = document.createElement('span');
-            label.className = 'qc-label';
-            label.textContent = cmd.label;
-
-            const payload = document.createElement('span');
-            payload.className = 'qc-payload';
-            if (cmd.format === 'hex') {
-                const fmt = document.createElement('span');
-                fmt.className = 'qc-fmt';
-                fmt.textContent = 'HEX';
-                payload.appendChild(fmt);
-            }
-            payload.append(cmd.payload);
-
-            btn.append(label, payload);
-
-            if (i < 9) {
-                const key = document.createElement('span');
-                key.className = 'qc-key';
-                key.textContent = `⌥${i + 1}`;
-                btn.appendChild(key);
+            label.className = 'saved-label' + (s.label ? '' : ' is-mono');
+            label.textContent = s.label || s.cmd;
+            body.append(label);
+            if (s.label) {
+                const cmd = document.createElement('span');
+                cmd.className = 'saved-cmd';
+                cmd.textContent = s.cmd;
+                body.append(cmd);
             }
 
-            btn.addEventListener('click', () => qcEditing ? openQcEditor(i) : fireQuickCmd(i));
-            grid.appendChild(btn);
-        });
+            const actions = document.createElement('div');
+            actions.className = 'saved-actions';
+            actions.append(
+                iconButton('send', sendBlocked ? (uploading ? 'Transfer in progress' : 'Connect to send') : 'Send now', () => sendCommand(s.cmd), sendBlocked),
+                iconButton('up', 'Move up', () => moveSaved(s.id, -1), i === 0),
+                iconButton('edit', 'Edit', () => startEdit(s)),
+                iconButton('del', 'Delete', () => deleteSaved(s.id)),
+            );
 
-        syncQuickCmdState();
+            row.append(key, body, actions);
+            row.addEventListener('click', () => loadIntoComposer(s));
+            row.addEventListener('keydown', e => {
+                if (e.target !== row) return;
+                if (e.key === 'Enter') { e.preventDefault(); loadIntoComposer(s); }
+                if (e.key === 'Delete') { e.preventDefault(); deleteSaved(s.id); }
+            });
+            list.append(row);
+        });
     }
 
-    function syncQuickCmdState() {
-        $('qcGrid').querySelectorAll('.qc-btn').forEach(b => {
-            b.disabled = !qcEditing && !characteristic;
-        });
-        $('btnQcExport').disabled = !quickCmds.length;
+    function resetSavedForm() {
+        editingId = null;
+        $('savedLabel').value = '';
+        $('savedCmd').value = '';
+        $('btnSavedSave').textContent = 'Save command';
+        $('btnSavedCancel').hidden = true;
     }
 
-    async function fireQuickCmd(i) {
-        const cmd = quickCmds[i];
-        if (!cmd || !characteristic) return;
-        const btn = $('qcGrid').querySelector(`.qc-btn[data-index="${i}"]`);
-        const ok = await sendPayload(cmd.payload, cmd.format);
-        if (ok && btn) {
-            btn.classList.add('is-sent');
-            setTimeout(() => btn.classList.remove('is-sent'), 350);
+    function startEdit(s) {
+        editingId = s.id;
+        $('savedLabel').value = s.label;
+        $('savedCmd').value = s.cmd;
+        $('btnSavedSave').textContent = 'Update';
+        $('btnSavedCancel').hidden = false;
+        renderSaved();
+        $('savedCmd').focus();
+    }
+
+    function saveFromForm() {
+        const cmd = $('savedCmd').value;
+        const label = $('savedLabel').value.trim().slice(0, 60);
+        if (!cmd.trim()) { $('savedCmd').focus(); showToast('Enter a command to save', 'warning'); return; }
+
+        if (editingId) {
+            const s = savedCmds.find(x => x.id === editingId);
+            if (s) { s.cmd = cmd; s.label = label; }
+            showToast('Command updated', 'success');
+        } else {
+            const dup = savedCmds.find(x => x.cmd === cmd);
+            if (dup) {
+                if (label) dup.label = label;
+                showToast(label ? 'Already saved — label updated' : 'That command is already saved', 'info');
+            } else {
+                savedCmds.push({ id: newId(), label, cmd });
+                showToast('Command saved', 'success');
+            }
         }
+        persistSaved();
+        resetSavedForm();
+        renderSaved();
     }
 
-    function setQcFormat(fmt) {
-        qcFormat = fmt;
-        $('qcFormat').querySelectorAll('.segmented-btn').forEach(b => {
-            const active = b.dataset.fmt === fmt;
-            b.classList.toggle('is-active', active);
-            b.setAttribute('aria-pressed', String(active));
+    function deleteSaved(id) {
+        const idx = savedCmds.findIndex(x => x.id === id);
+        if (idx < 0) return;
+        const [removed] = savedCmds.splice(idx, 1);
+        if (editingId === id) resetSavedForm();
+        persistSaved();
+        renderSaved();
+        showToast(`Deleted "${removed.label || removed.cmd}"`, 'info', {
+            label: 'Undo',
+            onClick: () => {
+                savedCmds.splice(Math.min(idx, savedCmds.length), 0, removed);
+                persistSaved();
+                renderSaved();
+            },
         });
-        $('qcPayload').placeholder = fmt === 'hex' ? 'e.g. AA 55 01 00' : 'e.g. STATUS?';
-        $('qcPayloadHint').textContent = fmt === 'hex'
-            ? 'HEX — sent as raw bytes, no line ending. Spaces, commas and 0x are ignored.'
-            : 'ASCII — the line ending from the composer is appended.';
     }
 
-    function openQcEditor(index = -1) {
-        qcEditIndex = index;
-        const cmd = index >= 0 ? quickCmds[index] : { label: '', payload: '', format: 'ascii' };
-        $('qcDlgTitle').textContent = index >= 0 ? 'Edit command' : 'Add command';
-        $('qcLabel').value = cmd.label;
-        $('qcPayload').value = cmd.payload;
-        $('qcError').textContent = '';
-        $('qcDelete').style.display = index >= 0 ? '' : 'none';
-        setQcFormat(cmd.format);
-        $('qcDialog').showModal();
-        $('qcLabel').focus();
+    function moveSaved(id, dir) {
+        const i = savedCmds.findIndex(x => x.id === id);
+        const j = i + dir;
+        if (i < 0 || j < 0 || j >= savedCmds.length) return;
+        [savedCmds[i], savedCmds[j]] = [savedCmds[j], savedCmds[i]];
+        persistSaved();
+        renderSaved();
     }
 
-    function saveQcEditor(e) {
-        e.preventDefault();
-        const label = $('qcLabel').value.trim();
-        const payload = $('qcPayload').value;
-        if (!label) { $('qcError').textContent = 'Give the button a label.'; return; }
-        if (!payload.trim()) { $('qcError').textContent = 'Payload cannot be empty.'; return; }
-        if (qcFormat === 'hex') {
-            try { parseHex(payload); } catch (err) { $('qcError').textContent = err.message; return; }
-        }
-        const cmd = { label, payload, format: qcFormat };
-        if (qcEditIndex >= 0) quickCmds[qcEditIndex] = cmd; else quickCmds.push(cmd);
-        saveCmds();
-        renderQuickCmds();
-        $('qcDialog').close();
+    // Composer → form: prefill the command and put the cursor on the label.
+    function bookmarkCurrent() {
+        const raw = $('cmdInput').value;
+        if (!raw.trim()) { showToast('Type a command first', 'warning'); return; }
+        const dup = savedCmds.find(x => x.cmd === raw);
+        if (dup) { showToast('That command is already saved', 'info'); return; }
+        editingId = null;
+        $('btnSavedSave').textContent = 'Save command';
+        $('btnSavedCancel').hidden = false;
+        $('savedCmd').value = raw;
+        $('savedLabel').value = '';
+        renderSaved();
+        $('savedLabel').focus();
+        $('savedLabel').scrollIntoView({ block: 'nearest' });
     }
 
-    function deleteQcCmd() {
-        if (qcEditIndex < 0) return;
-        const removed = quickCmds.splice(qcEditIndex, 1)[0];
-        saveCmds();
-        renderQuickCmds();
-        $('qcDialog').close();
-        showToast(`Removed "${removed.label}"`, 'info');
+    function exportSaved() {
+        if (!savedCmds.length) return;
+        const payload = { app: 'ble-console', version: 1, commands: savedCmds.map(({ label, cmd }) => ({ label, cmd })) };
+        const blob = new Blob([JSON.stringify(payload, null, 2) + '\n'], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ble-commands-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast(`Exported ${savedCmds.length} command${savedCmds.length === 1 ? '' : 's'}`, 'success');
     }
 
-    function toggleQcEdit() {
-        qcEditing = !qcEditing;
-        $('btnQcEdit').textContent = qcEditing ? 'Done' : 'Edit';
-        $('btnQcEdit').classList.toggle('is-active', qcEditing);
-        $('btnQcEdit').setAttribute('aria-pressed', String(qcEditing));
-        $('qcHint').textContent = qcEditing
-            ? 'Click a command to edit or delete it.'
-            : 'Alt + 1…9 sends the first nine commands.';
-        renderQuickCmds();
-    }
-
-    function exportQuickCmds() {
-        downloadText(JSON.stringify(quickCmds, null, 2) + '\n', 'ble-quick-commands.json', 'application/json');
-        showToast('Commands exported', 'success');
-    }
-
-    async function importQuickCmds(file) {
+    async function importSaved(file) {
         try {
-            const list = sanitizeCmds(JSON.parse(await file.text()));
-            if (!list || !list.length) throw new Error('No valid commands in file');
-            quickCmds = list;
-            saveCmds();
-            renderQuickCmds();
-            showToast(`Imported ${list.length} command${list.length === 1 ? '' : 's'}`, 'success');
+            const parsed = JSON.parse(await file.text());
+            const incoming = sanitizeSaved(Array.isArray(parsed) ? parsed : parsed && parsed.commands);
+            if (!incoming.length) { showToast('No commands found in that file', 'warning'); return; }
+
+            let added = 0, skipped = 0;
+            const have = new Set(savedCmds.map(x => x.cmd));
+            for (const s of incoming) {
+                if (have.has(s.cmd)) { skipped++; continue; }
+                savedCmds.push({ id: newId(), label: s.label, cmd: s.cmd });
+                have.add(s.cmd);
+                added++;
+            }
+            persistSaved();
+            renderSaved();
+            showToast(`Imported ${added}${skipped ? `, skipped ${skipped} duplicate${skipped === 1 ? '' : 's'}` : ''}`, added ? 'success' : 'info');
+            log(`Saved commands: imported ${added} from ${file.name}${skipped ? ` (${skipped} duplicates skipped)` : ''}`, 'sys');
         } catch (e) {
-            showToast('Import failed: ' + e.message, 'error');
+            showToast('Import failed: not a valid JSON command file', 'error');
         }
     }
 
-    $('btnQcAdd').onclick = () => openQcEditor(-1);
-    $('btnQcEdit').onclick = toggleQcEdit;
-    $('btnQcExport').onclick = exportQuickCmds;
-    $('btnQcImport').onclick = () => $('qcImportIn').click();
-    $('qcImportIn').addEventListener('change', e => {
-        const f = e.target.files[0];
-        if (f) importQuickCmds(f);
-        e.target.value = '';
-    });
-    $('qcForm').addEventListener('submit', saveQcEditor);
-    $('qcCancel').onclick = () => $('qcDialog').close();
-    $('qcDelete').onclick = deleteQcCmd;
-    $('qcFormat').querySelectorAll('.segmented-btn').forEach(b => {
-        b.addEventListener('click', () => setQcFormat(b.dataset.fmt));
-    });
+    function recallHistory(dir) {
+        if (!cmdHistory.length) return;
+        const input = $('cmdInput');
 
-    // Alt + 1…9 fires quick commands (e.code so it works on macOS Option too)
-    document.addEventListener('keydown', e => {
-        if (!e.altKey || e.ctrlKey || e.metaKey || $('qcDialog').open) return;
-        const m = /^Digit([1-9])$/.exec(e.code);
-        if (!m) return;
-        e.preventDefault();
-        fireQuickCmd(Number(m[1]) - 1);
-    });
+        if (dir < 0) { // older
+            if (histIdx === -1) { histDraft = input.value; histIdx = cmdHistory.length - 1; }
+            else if (histIdx > 0) histIdx--;
+        } else {       // newer
+            if (histIdx === -1) return;
+            if (histIdx < cmdHistory.length - 1) histIdx++;
+            else { histIdx = -1; input.value = histDraft; updateFramePreview(); return; }
+        }
 
-    /* ---------- Line ending preference ---------- */
-    $('eolSel').value = store.get('bleconsole.eol', 'crlf');
-    if (!EOL.hasOwnProperty($('eolSel').value)) $('eolSel').value = 'crlf';
-    $('eolSel').addEventListener('change', () => store.set('bleconsole.eol', $('eolSel').value));
-
-    /* ---------- Chunk size preference ---------- */
-    {
-        const saved = parseInt(store.get('bleconsole.chunk', 20), 10);
-        $('chunkSz').value = saved >= 1 && saved <= 512 ? saved : 20;
+        input.value = cmdHistory[histIdx];
+        input.setSelectionRange(input.value.length, input.value.length);
+        updateFramePreview();
     }
 
-    /* ---------- Wiring ---------- */
-    $('btnConnect').onclick = initBLE;
+    /* ================== wiring ================== */
+    $('btnConnect').onclick = () => connect(!!device);
     $('btnDisconnect').onclick = () => device && device.gatt.disconnect();
+    $('btnForget').onclick = () => {
+        if (device) device.removeEventListener('gattserverdisconnected', onDisconnected);
+        device = null;
+        setConnectionState('offline');
+        log('Device forgotten. Next link will reopen the picker.', 'sys');
+    };
     $('btnSend').onclick = sendMessage;
     $('btnUpload').onclick = upload;
-    $('btnAbort').onclick = () => abort = true;
+    $('btnAbort').onclick = () => {
+        abort = true;
+        rejectAck('Aborted');   // don't sit through the ACK timeout
+    };
     $('btnClear').onclick = clearLog;
     $('btnExport').onclick = exportLog;
-    $('cmdInput').onkeydown = (e) => { if (e.key === 'Enter') sendMessage(); };
 
-    renderQuickCmds();
+    $('cmdInput').onkeydown = e => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); bookmarkCurrent(); return; }
+        if (e.key === 'Enter') { sendMessage(); return; }
+        if (e.key === 'ArrowUp') { e.preventDefault(); recallHistory(-1); }
+        if (e.key === 'ArrowDown') { e.preventDefault(); recallHistory(1); }
+    };
+
+    // Saved commands
+    $('btnBookmark').onclick = bookmarkCurrent;
+    $('btnSavedSave').onclick = saveFromForm;
+    $('btnSavedCancel').onclick = () => { resetSavedForm(); renderSaved(); };
+    ['savedLabel', 'savedCmd'].forEach(id => $(id).addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); saveFromForm(); }
+        if (e.key === 'Escape') { e.preventDefault(); resetSavedForm(); renderSaved(); }
+    }));
+    $('btnSavedExport').onclick = exportSaved;
+    $('btnSavedDefaults').onclick = restoreDefaults;
+    $('btnSavedImport').onclick = () => $('savedImportFile').click();
+    $('savedImportFile').addEventListener('change', e => {
+        const f = e.target.files[0];
+        if (f) importSaved(f);
+        e.target.value = '';   // allow re-importing the same file
+    });
+
+    // Alt+1…9 sends saved command 1…9 (e.code keeps it layout-independent, incl. macOS Option).
+    document.addEventListener('keydown', e => {
+        if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        const m = /^Digit([1-9])$/.exec(e.code);
+        if (!m) return;
+        const s = savedCmds[Number(m[1]) - 1];
+        if (!s) return;
+        e.preventDefault();
+        sendCommand(s.cmd);
+    });
+
+    // Side panel show/hide (remembered per browser)
+    const RAIL_KEY = 'railHidden';
+    function setRailHidden(hidden, persist = true) {
+        $('rail').closest('.app').classList.toggle('is-rail-hidden', hidden);
+        const t = $('btnRailToggle');
+        t.setAttribute('aria-expanded', String(!hidden));
+        const label = hidden ? 'Show side panel (Ctrl+B)' : 'Hide side panel (Ctrl+B)';
+        t.title = label;
+        t.setAttribute('aria-label', label.replace(' (Ctrl+B)', ''));
+        if (persist) try { localStorage.setItem(RAIL_KEY, hidden ? '1' : '0'); } catch (_) {}
+    }
+    const railHidden = () => $('rail').closest('.app').classList.contains('is-rail-hidden');
+    $('btnRailToggle').onclick = () => setRailHidden(!railHidden());
+    document.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'b') {
+            e.preventDefault();
+            setRailHidden(!railHidden());
+        }
+    });
+    $('btnQuickLink').onclick = () => {
+        if ($('btnQuickLink').dataset.state === 'online') { if (device) device.gatt.disconnect(); }
+        else connect(!!device);
+    };
+    $('btnQuickForget').onclick = () => $('btnForget').onclick();
+
+    // Hidden by default; only shown on load if the user last left it open.
+    let railStored = null;
+    try { railStored = localStorage.getItem(RAIL_KEY); } catch (_) {}
+    setRailHidden(railStored !== '0', false);
+
+    CFG_IDS.forEach(id => $(id).onchange = saveCfg);
+
+    loadCfg();
+    loadFrameCfg();
+    loadHistory();
+    loadSaved();
     setConnectionState('offline');
+    updateFramePreview();
+    resetXferBar();
 </script>
 </body>
 </html>
+
