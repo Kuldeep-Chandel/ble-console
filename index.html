@@ -633,7 +633,7 @@
                         </div>
                         <div class="field">
                             <label for="frameFooter">Footer</label>
-                            <input type="text" id="frameFooter" value="&amp;&amp;" />
+							<input type="text" id="frameFooter" value="&lt;6906&gt;&amp;&amp;" />
                         </div>
                     </div>
 
@@ -1678,7 +1678,14 @@
     const DEFAULT_CMDS = [
         { label: 'Restart',     cmd: 'TEST OFF' },
         { label: 'Status',      cmd: 'SYSSTATUS' },
-        { label: 'GPRS status', cmd: 'GPRSSSTATUS' },
+        { label: 'GPRS status', cmd: 'GPRSSTATUS' },
+		{ label: 'ARM', 		cmd: 'ARM' },
+		{ label: 'DISARM', 		cmd: 'DISARM' },
+		{ label: 'GOUTON', 		cmd: 'GOUTON' },
+		{ label: 'GOUTOFF', 	cmd: 'GOUTOFF' },
+		{ label: 'WEBCONNECT',  cmd: 'WEBCONNECT' },
+		{ label: 'FE', 			cmd: 'FE' },
+		{ label: 'FR',  		cmd: 'FR' },
     ];
 
     let savedCmds = [];
@@ -2077,4 +2084,3 @@
 </script>
 </body>
 </html>
-
